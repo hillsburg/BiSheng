@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Services;
 using BiSheng.Latte.ViewModels;
 using BiSheng.Shared.Sync;

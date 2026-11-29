@@ -2,7 +2,7 @@
 
 ## 概述
 
-`LogHelper` 是基于 NLog 封装的静态日志工具类，为 BiSheng.Latte 客户端提供统一的日志记录能力。
+`LogHelper` 位于跨平台核心库 `BiSheng.Client.Core`，是客户端统一的静态日志入口。它本身不依赖任何日志框架，实际输出由宿主通过 `LogHelper.UseSink(ILogSink)` 注入：桌面端（BiSheng.Latte）在 `Platform/LatteLogging.cs` 中挂接 NLog 文件输出；未注入时日志被静默丢弃（如单元测试）。
 
 ## 日志文件位置
 
@@ -73,12 +73,12 @@ catch (Exception ex)
 
 ## 初始化与关闭
 
-日志系统已在 `App.xaml.cs` 中自动初始化和关闭：
+桌面端日志系统已在 `App.xaml.cs` 中自动初始化和关闭：
 
 ```csharp
-protected override void OnStartup(StartupEventArgs e)
+private async Task StartupCoreAsync()
 {
-    LogHelper.Initialize();  // 初始化（创建 log 目录、配置 NLog）
+    LatteLogging.Initialize();  // 初始化（创建 log 目录、配置 NLog，并挂接到 LogHelper）
     LogHelper.Info("应用启动");
     
     // ... 其他初始化代码
@@ -87,10 +87,12 @@ protected override void OnStartup(StartupEventArgs e)
 protected override void OnExit(ExitEventArgs e)
 {
     LogHelper.Info("应用退出");
-    LogHelper.Shutdown();  // 关闭（刷新缓冲区）
+    LatteLogging.Shutdown();  // 关闭（刷新缓冲区）
     base.OnExit(e);
 }
 ```
+
+其他宿主（如移动端）实现 `ILogSink` 后在启动时调用 `LogHelper.UseSink(sink)` 即可。
 
 ## 日志归档策略
 
@@ -189,13 +191,13 @@ Bisheng.Latte.exe
 
 ### 日志文件没有生成
 
-1. 检查 `LogHelper.Initialize()` 是否被调用
+1. 检查 `LatteLogging.Initialize()` 是否被调用（其他宿主检查是否调用了 `LogHelper.UseSink`）
 2. 检查 exe 目录是否有写入权限
 3. 查看应用启动时是否有异常
 
 ### 日志内容不完整
 
-1. 确保调用 `LogHelper.Shutdown()` 刷新缓冲区
+1. 确保调用 `LatteLogging.Shutdown()` 刷新缓冲区
 2. 检查日志级别是否被过滤（默认记录所有级别）
 
 ### 性能问题

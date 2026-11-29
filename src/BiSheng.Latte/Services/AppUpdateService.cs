@@ -82,7 +82,7 @@ public sealed class AppUpdateService
             // 回退程序集版本
         }
 
-        return LatteAppVersion.DisplayVersion;
+        return ClientAppVersion.DisplayVersion;
     }
 
     /// <summary>检查是否有可用更新</summary>
@@ -91,7 +91,7 @@ public sealed class AppUpdateService
         try
         {
             var mgr = CreateManager();
-            var current = mgr.CurrentVersion?.ToString() ?? LatteAppVersion.DisplayVersion;
+            var current = mgr.CurrentVersion?.ToString() ?? ClientAppVersion.DisplayVersion;
 
             if (!mgr.IsInstalled)
             {
@@ -137,7 +137,7 @@ public sealed class AppUpdateService
             return new AppUpdateCheckResult
             {
                 Availability = AppUpdateAvailability.Failed,
-                CurrentVersion = LatteAppVersion.DisplayVersion,
+                CurrentVersion = ClientAppVersion.DisplayVersion,
                 Message = $"检查更新失败：{ex.Message}"
             };
         }

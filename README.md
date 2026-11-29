@@ -116,6 +116,7 @@ See [`scripts/release/README.md`](scripts/release/README.md). Tag `v0.1.0` (or A
 | Path | Description |
 |------|-------------|
 | `src/BiSheng.Latte/` | WPF desktop client (main application) |
+| `src/BiSheng.Client.Core/` | Cross-platform client core (`net8.0`): local SQLite + EF migrations, sync engine, API/SignalR, search, revisions, backups |
 | `src/BiSheng.Server/` | ASP.NET Core sync server + admin panel |
 | `src/BiSheng.Editor/` | Reusable Markdown instant-rendering editor control |
 | `src/BiSheng.Shared/` | Shared sync protocol DTOs and helpers |
@@ -141,7 +142,8 @@ CI runs Server and Latte tests on every push (see [`.github/workflows/ci.yml`](.
 
 - **Client:** WPF + MVVM (`CommunityToolkit.Mvvm`), DI via `Microsoft.Extensions.DependencyInjection`
 - **Navigation:** incremental read-model updates (see `src/docs/导航栏架构设计文档.md`)
-- **Sync:** shared payload format in `BiSheng.Shared`; client `SyncService` + server `SyncService` + SignalR hub
+- **Sync:** shared payload format in `BiSheng.Shared`; client `SyncService` (in `BiSheng.Client.Core`) + server `SyncService` + SignalR hub
+- **Client core:** UI-agnostic logic lives in `BiSheng.Client.Core`; hosts inject platform services (`IUiDispatcher`, `ISecretProtector`, `ILogSink`, `ClientAppPaths.ConfigureRoot`). Local EF migrations: `dotnet ef migrations add <Name> --project src/BiSheng.Client.Core --startup-project src/BiSheng.Latte`
 - **Theming:** `ThemeDefinition` / `ThemeManager` — JSON presets applied to WPF `DynamicResource` brushes
 - **Dialogs:** centralized `AppDialog` service (themed replacements for `MessageBox`)
 

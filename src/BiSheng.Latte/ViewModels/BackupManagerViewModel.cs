@@ -2,6 +2,7 @@ using System.IO;
 using System.Collections.ObjectModel;
 using System.Windows;
 using BiSheng.Latte.Models;
+using BiSheng.Latte.Platform;
 using BiSheng.Latte.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -161,7 +162,7 @@ public partial class BackupManagerViewModel : ObservableObject
     [RelayCommand]
     private void OpenFolder()
     {
-        LocalDatabaseBackupRepository.OpenBackupDirectory(
+        BackupExplorer.OpenBackupDirectory(
             LocalDatabasePaths.ResolveBackupDirectory(_settings));
     }
 
@@ -171,7 +172,7 @@ public partial class BackupManagerViewModel : ObservableObject
     {
         if (SelectedBackup != null)
         {
-            LocalDatabaseBackupRepository.RevealInExplorer(SelectedBackup.FilePath);
+            BackupExplorer.RevealInExplorer(SelectedBackup.FilePath);
         }
     }
 

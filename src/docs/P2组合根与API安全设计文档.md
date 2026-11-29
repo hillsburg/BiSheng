@@ -21,7 +21,7 @@ App.OnStartup
 |------|------|
 | 组合根 | `BiSheng.Latte/Composition/LatteHost.cs` |
 | 注册 | `BiSheng.Latte/DependencyInjection/ServiceCollectionExtensions.cs` |
-| 工厂接口 | `BiSheng.Latte/Data/ILocalDbContextFactory.cs` |
+| 工厂接口 | `BiSheng.Client.Core/Data/ILocalDbContextFactory.cs` |
 
 ViewModel / `ExportService` 通过构造函数注入 `Func<LocalDbContext>`，不再 `new LocalDbContext()`。
 

@@ -38,7 +38,7 @@ public sealed class SingleInstanceGuard : IDisposable
     /// 尝试成为主实例。返回 null 表示已有实例在运行且已通知其激活，调用方应直接退出。
     /// 必须在 STA 主线程调用，且由同一线程 <see cref="Dispose"/>（Mutex 归属于获取它的线程）。
     /// </summary>
-    public static SingleInstanceGuard? TryAcquire() => TryAcquire(LatteAppPaths.Root, HandoverWait);
+    public static SingleInstanceGuard? TryAcquire() => TryAcquire(ClientAppPaths.Root, HandoverWait);
 
     /// <summary>
     /// 显式指定数据根与交接等待（测试用）：不读全局路径覆盖，

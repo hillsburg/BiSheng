@@ -10,7 +10,7 @@ public static class ThemeManager
 {
     /// <summary>用户主题存储目录</summary>
     private static string UserThemesDir =>
-        Path.Combine(Services.LatteAppPaths.Root, "themes");
+        Path.Combine(ClientAppPaths.Root, "themes");
 
     /// <summary>
     /// 获取所有内置预设

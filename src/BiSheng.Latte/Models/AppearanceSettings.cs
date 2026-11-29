@@ -148,7 +148,7 @@ public class AppearanceSettings
     // ===== 持久化 =====
 
     private static string SettingsPath =>
-        Path.Combine(Services.LatteAppPaths.Root, "appearance.json");
+        Path.Combine(ClientAppPaths.Root, "appearance.json");
 
     /// <summary>
     /// 从磁盘加载设置（文件不存在则返回默认值）

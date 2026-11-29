@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/BiSheng.Shared/BiSheng.Shared.csproj" />
+    <Project Path="src/BiSheng.Client.Core/BiSheng.Client.Core.csproj" />
     <Project Path="src/BiSheng.Editor/BiSheng.Editor.csproj" />
     <Project Path="src/BiSheng.Server/BiSheng.Server.csproj" />
     <Project Path="src/BiSheng.Latte/BiSheng.Latte.csproj" />

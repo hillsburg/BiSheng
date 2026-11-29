@@ -1,6 +1,6 @@
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Services;
-using BiSheng.Latte.Services.Sync;
+using BiSheng.Client.Core.Services.Sync;
 using BiSheng.Latte.Tests.Fixtures;
 using BiSheng.Shared;
 using BiSheng.Shared.Sync;

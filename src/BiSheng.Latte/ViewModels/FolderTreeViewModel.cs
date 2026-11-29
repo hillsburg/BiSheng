@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
-using BiSheng.Latte.Data;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Services;
 using BiSheng.Latte.Services.Navigation;
 using CommunityToolkit.Mvvm.ComponentModel;

@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 using BiSheng.Latte.Models;
-using BiSheng.Latte.Services.Search;
+using BiSheng.Client.Core.Services.Search;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 

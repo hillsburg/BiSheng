@@ -1,5 +1,5 @@
 using System.Windows;
-using BiSheng.Latte.Data;
+using BiSheng.Client.Core.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
