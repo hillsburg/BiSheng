@@ -10,17 +10,29 @@ namespace BiSheng.Latte.Platform;
 /// </summary>
 public sealed class WpfUiDispatcher : IUiDispatcher
 {
+    private readonly Dispatcher? _dispatcher;
+
+    /// <summary>生产环境始终使用当前 WPF Application 的调度器。</summary>
+    public WpfUiDispatcher()
+    {
+    }
+
+    /// <summary>测试专用：绑定带消息泵的调度器，不依赖进程级 Application。</summary>
+    internal WpfUiDispatcher(Dispatcher dispatcher)
+    {
+        _dispatcher = dispatcher;
+    }
     /// <inheritdoc />
     public bool CheckAccess()
     {
-        var dispatcher = Application.Current?.Dispatcher;
+        var dispatcher = _dispatcher ?? Application.Current?.Dispatcher;
         return dispatcher == null || dispatcher.CheckAccess();
     }
 
     /// <inheritdoc />
     public void Post(Action action)
     {
-        var dispatcher = Application.Current?.Dispatcher;
+        var dispatcher = _dispatcher ?? Application.Current?.Dispatcher;
         if (dispatcher == null)
         {
             action();
@@ -33,7 +45,7 @@ public sealed class WpfUiDispatcher : IUiDispatcher
     /// <inheritdoc />
     public void Send(Action action, TimeSpan timeout)
     {
-        var dispatcher = Application.Current?.Dispatcher;
+        var dispatcher = _dispatcher ?? Application.Current?.Dispatcher;
         if (dispatcher == null)
         {
             action();

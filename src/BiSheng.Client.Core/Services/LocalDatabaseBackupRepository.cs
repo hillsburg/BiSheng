@@ -1,10 +1,9 @@
-using System.Diagnostics;
 using System.IO;
 using BiSheng.Client.Core.Models;
 
 namespace BiSheng.Client.Core.Services;
 
-/// <summary>备份目录枚举、删除与资源管理器打开</summary>
+/// <summary>跨平台备份目录枚举与删除</summary>
 public static class LocalDatabaseBackupRepository
 {
     /// <summary>备份列表项（供 UI 绑定）</summary>
@@ -151,34 +150,6 @@ public static class LocalDatabaseBackupRepository
             error = ex.Message;
             return false;
         }
-    }
-
-    /// <summary>在资源管理器中定位文件</summary>
-    public static void RevealInExplorer(string path)
-    {
-        if (!File.Exists(path))
-        {
-            Process.Start(new ProcessStartInfo("explorer.exe", Path.GetDirectoryName(path) ?? path)
-            {
-                UseShellExecute = true,
-            });
-            return;
-        }
-
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
-        {
-            UseShellExecute = true,
-        });
-    }
-
-    /// <summary>打开备份目录</summary>
-    public static void OpenBackupDirectory(string backupDirectory)
-    {
-        Directory.CreateDirectory(backupDirectory);
-        Process.Start(new ProcessStartInfo("explorer.exe", backupDirectory)
-        {
-            UseShellExecute = true,
-        });
     }
 
     /// <summary>格式化字节为人类可读大小</summary>

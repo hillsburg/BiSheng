@@ -9,8 +9,8 @@ namespace BiSheng.Client.Core.Services;
 /// </summary>
 public static class ClientAppPaths
 {
-    /// <summary>宿主配置的根目录；null 表示使用桌面端默认位置</summary>
-    private static string? _configuredRoot;
+    /// <summary>首次配置或读取后固定根目录，避免不同服务访问不同的数据位置</summary>
+    private static readonly ClientRootConfiguration RootConfiguration = new(() => DefaultRoot);
 
     /// <summary>测试专用：覆盖用户数据根目录（优先级高于宿主配置）</summary>
     internal static string? RootOverrideForTests { get; set; }
@@ -23,11 +23,11 @@ public static class ClientAppPaths
             "Latte");
 
     /// <summary>用户数据根目录</summary>
-    public static string Root => RootOverrideForTests ?? _configuredRoot ?? DefaultRoot;
+    public static string Root => RootOverrideForTests ?? RootConfiguration.Root;
 
     /// <summary>
     /// 由宿主指定用户数据根目录（应用启动早期调用一次）。
-    /// 运行中切换会导致数据库、配置与图片分散在不同目录，因此不提供重置。
+    /// 首次配置或读取后禁止切换目录；重复配置同一目录允许幂等调用。
     /// </summary>
     /// <param name="root">可写的应用私有目录</param>
     public static void ConfigureRoot(string root)
@@ -37,7 +37,7 @@ public static class ClientAppPaths
             throw new ArgumentException("用户数据根目录不能为空", nameof(root));
         }
 
-        _configuredRoot = Path.GetFullPath(root);
+        RootConfiguration.Configure(root);
     }
 
     /// <summary>运行中的 local.db</summary>
@@ -73,4 +73,56 @@ public static class ClientAppPaths
         var nb = Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         return string.Equals(na, nb, StringComparison.OrdinalIgnoreCase);
     }
+}
+
+/// <summary>根目录的一次性配置状态；独立封装以便测试不改变进程级数据目录。</summary>
+internal sealed class ClientRootConfiguration
+{
+    private readonly object _gate = new();
+    private readonly Func<string> _defaultRoot;
+    private string? _root;
+
+    internal ClientRootConfiguration(Func<string> defaultRoot)
+    {
+        _defaultRoot = defaultRoot;
+    }
+
+    /// <summary>第一次读取即固定默认目录，与配置操作共用锁以避免启动竞争。</summary>
+    internal string Root
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _root ??= Normalize(_defaultRoot());
+            }
+        }
+    }
+
+    /// <summary>允许同目录重复配置，拒绝改变已选定的数据目录。</summary>
+    internal void Configure(string root)
+    {
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            throw new ArgumentException("用户数据根目录不能为空", nameof(root));
+        }
+
+        var normalized = Normalize(root);
+        lock (_gate)
+        {
+            // Android 等系统的目录区分大小写，不可沿用 Windows 的比较规则。
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            if (_root != null && !string.Equals(_root, normalized, comparison))
+            {
+                throw new InvalidOperationException("用户数据根目录已固定，不能在运行中切换。");
+            }
+
+            _root = normalized;
+        }
+    }
+
+    private static string Normalize(string root) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
 }
