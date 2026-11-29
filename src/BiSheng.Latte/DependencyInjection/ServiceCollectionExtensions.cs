@@ -1,8 +1,8 @@
-using BiSheng.Latte.Data;
-using BiSheng.Latte.Models;
+using BiSheng.Client.Core.DependencyInjection;
+using BiSheng.Client.Core.Platform;
+using BiSheng.Latte.Platform;
 using BiSheng.Latte.Services;
 using BiSheng.Latte.Services.Navigation;
-using BiSheng.Latte.Services.Search;
 using BiSheng.Latte.Services.Shell;
 using BiSheng.Latte.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,34 +15,20 @@ public static class ServiceCollectionExtensions
     /// <summary>注册 Latte 应用服务图（单例组合根）</summary>
     public static IServiceCollection AddBiShengLatte(this IServiceCollection services)
     {
-        services.AddSingleton<ILocalDbContextFactory, LocalDbContextFactory>();
-        services.AddSingleton<Func<LocalDbContext>>(sp =>
-            sp.GetRequiredService<ILocalDbContextFactory>().Create);
+        // 跨平台核心：本地库、同步、鉴权、搜索、导航读模型等
+        services.AddBiShengClientCore();
 
-        services.AddSingleton<AuthService>();
+        // Windows 平台适配：DPAPI 凭据加密、WPF Dispatcher
+        services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
+        services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
+
+        // 桌面专有服务
         services.AddSingleton<AppUpdateService>();
-        services.AddSingleton<ApiClient>();
-        services.AddSingleton<SignalRService>();
-        services.AddSingleton(_ => SyncSettings.Load());
-
-        services.AddSingleton<LocalEditJournalService>();
-        services.AddSingleton<SyncConflictCleanupService>();
-        services.AddSingleton<LocalChangeTracker>();
-
-        services.AddSingleton<INavigationReadModel, NavigationReadModel>();
-        services.AddSingleton<INavigationMutationPublisher, NavigationMutationPublisher>();
-        services.AddSingleton<INavigationLayoutMode, NavigationLayoutContext>();
-        services.AddSingleton<SyncService>();
-        services.AddSingleton<ImageStorageService>();
-        services.AddSingleton<ImageSyncService>();
-        services.AddSingleton<NoteRevisionService>();
         services.AddSingleton<WebView2PdfExportHost>();
         services.AddSingleton<ExportService>();
-        services.AddSingleton<TrashService>();
         services.AddSingleton<IDialogNavigationService, DialogNavigationService>();
 
-        services.AddSingleton<INoteContentSearchService, NoteContentSearchService>();
-        services.AddSingleton<INavigationFilterState, NavigationFilterState>();
+        // 展示层
         services.AddSingleton<NavigationViewModel>();
         services.AddSingleton<FolderTreeViewModel>();
         services.AddSingleton<NoteListViewModel>();
@@ -50,7 +36,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IEditorSessionService, EditorSessionService>();
         services.AddSingleton<INavigationStore, NavigationStore>();
         services.AddSingleton<INavigationPresentationCoordinator, NavigationPresentationCoordinator>();
-        services.AddSingleton<NavigationFilterBridge>();
         services.AddSingleton<MainViewModel>();
 
         return services;

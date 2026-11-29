@@ -15,12 +15,12 @@ public sealed class LatteLegacyDataMigratorTests : IDisposable
         _appDataRoot = Path.Combine(Path.GetTempPath(), "bisheng-appdata-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_legacyRoot);
         Directory.CreateDirectory(_appDataRoot);
-        LatteAppPaths.RootOverrideForTests = _appDataRoot;
+        ClientAppPaths.RootOverrideForTests = _appDataRoot;
     }
 
     public void Dispose()
     {
-        LatteAppPaths.RootOverrideForTests = null;
+        ClientAppPaths.RootOverrideForTests = null;
         TryDelete(_legacyRoot);
         TryDelete(_appDataRoot);
     }
@@ -38,9 +38,9 @@ public sealed class LatteLegacyDataMigratorTests : IDisposable
         var result = LatteLegacyDataMigrator.MigrateIfNeeded(_legacyRoot);
 
         Assert.True(result.HadWork);
-        Assert.Equal("db-bytes", File.ReadAllText(LatteAppPaths.DatabaseFile));
-        Assert.Contains("https://x", File.ReadAllText(LatteAppPaths.ConfigFile));
-        Assert.True(File.Exists(Path.Combine(LatteAppPaths.ImagesDirectory, "a.png")));
+        Assert.Equal("db-bytes", File.ReadAllText(ClientAppPaths.DatabaseFile));
+        Assert.Contains("https://x", File.ReadAllText(ClientAppPaths.ConfigFile));
+        Assert.True(File.Exists(Path.Combine(ClientAppPaths.ImagesDirectory, "a.png")));
         Assert.True(File.Exists(Path.Combine(_legacyRoot, "local.db.bak-before-appdata")));
         Assert.True(File.Exists(Path.Combine(_legacyRoot, "config.json.bak-before-appdata")));
         Assert.True(Directory.Exists(images + ".bak-before-appdata"));
@@ -53,12 +53,12 @@ public sealed class LatteLegacyDataMigratorTests : IDisposable
     {
         var legacyDb = Path.Combine(_legacyRoot, "local.db");
         File.WriteAllText(legacyDb, "old");
-        File.WriteAllText(LatteAppPaths.DatabaseFile, "new");
+        File.WriteAllText(ClientAppPaths.DatabaseFile, "new");
 
         var result = LatteLegacyDataMigrator.MigrateIfNeeded(_legacyRoot);
 
         Assert.False(result.HadWork);
-        Assert.Equal("new", File.ReadAllText(LatteAppPaths.DatabaseFile));
+        Assert.Equal("new", File.ReadAllText(ClientAppPaths.DatabaseFile));
         Assert.True(File.Exists(legacyDb));
         Assert.Contains("local.db", result.Summary, StringComparison.Ordinal);
     }

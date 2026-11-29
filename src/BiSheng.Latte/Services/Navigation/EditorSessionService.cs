@@ -1,4 +1,4 @@
-using BiSheng.Latte.Data;
+using BiSheng.Client.Core.Data;
 using BiSheng.Latte.ViewModels;
 using BiSheng.Shared;
 

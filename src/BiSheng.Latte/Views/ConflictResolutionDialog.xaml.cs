@@ -1,7 +1,7 @@
 ﻿using System.Windows;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Services;
-using BiSheng.Latte.Services.Diff;
+using BiSheng.Client.Core.Services.Diff;
 using BiSheng.Shared;
 
 namespace BiSheng.Latte.Views;

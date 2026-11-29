@@ -1,5 +1,6 @@
 using BiSheng.Latte.Models;
 using BiSheng.Latte.Services;
+using BiSheng.Latte.Platform;
 
 namespace BiSheng.Latte.Tests.Services;
 
@@ -8,7 +9,7 @@ public class ConnectionDisplayResolverTests
 {
     private static AuthService CreateVerifiedAuth()
     {
-        var auth = new AuthService
+        var auth = new AuthService(new DpapiSecretProtector())
         {
             ServerUrl = "http://127.0.0.1:8090",
             ApiKey = "test-key",

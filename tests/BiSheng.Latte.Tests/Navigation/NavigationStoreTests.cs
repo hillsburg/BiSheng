@@ -1,10 +1,11 @@
-using BiSheng.Latte.Data;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Services;
 using BiSheng.Latte.Services.Navigation;
 using BiSheng.Latte.Tests.Fixtures;
 using BiSheng.Latte.ViewModels;
 using Xunit;
+using BiSheng.Latte.Platform;
 
 namespace BiSheng.Latte.Tests.Navigation;
 
@@ -51,7 +52,7 @@ public class NavigationStoreTests : IDisposable
 
         var tracker = new LocalChangeTracker(() => new LocalDbContext());
         var dbFactory = () => new LocalDbContext();
-        var auth = new AuthService();
+        var auth = new AuthService(new DpapiSecretProtector());
         var filterState = NavigationTestPublisher.CreateFilterState();
         var (_, publisher) = NavigationTestPublisher.Create();
         var noteList = new NoteListViewModel(tracker, dbFactory, publisher, filterState);
