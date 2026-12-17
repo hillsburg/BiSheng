@@ -177,22 +177,7 @@ public class ImageSyncService : IDisposable
     /// 获取图片的本地文件路径（不存在返回 null）
     /// </summary>
     public string? GetLocalImagePath(string imageIdStr)
-    {
-        if (!Directory.Exists(ImagesDirectory))
-        {
-            return null;
-        }
-
-        var pngPath = Path.Combine(ImagesDirectory, $"{imageIdStr}.png");
-        if (File.Exists(pngPath))
-        {
-            return pngPath;
-        }
-
-        // 跨设备拉取可能保存为非 .png 扩展名
-        var matches = Directory.EnumerateFiles(ImagesDirectory, $"{imageIdStr}.*").ToList();
-        return matches.Count > 0 ? matches[0] : null;
-    }
+        => LatteAppPaths.FindImage(imageIdStr);
 
     /// <summary>
     /// 检查某图片是否正在下载中

@@ -1,5 +1,7 @@
 using System.IO;
+using BiSheng.Latte.Data;
 using BiSheng.Latte.Services;
+using BiSheng.Latte.Tests.Fixtures;
 
 namespace BiSheng.Latte.Tests.Services;
 
@@ -61,6 +63,41 @@ public sealed class LatteLegacyDataMigratorTests : IDisposable
         Assert.Equal("new", File.ReadAllText(LatteAppPaths.DatabaseFile));
         Assert.True(File.Exists(legacyDb));
         Assert.Contains("local.db", result.Summary, StringComparison.Ordinal);
+    }
+
+    /// <summary>离线粘贴的图片迁移后应可显示并重新上传，缺失的文件不能误判为已恢复。</summary>
+    [Fact]
+    public void RepairMigratedPaths_RecoversOnlyMovedFilesAndPreservesLaterFailures()
+    {
+        using var database = new LatteTestDbFactory();
+        var storage = new ImageStorageService(() => new LocalDbContext());
+        var note = Guid.NewGuid();
+        var recovered = Guid.NewGuid();
+        var missing = Guid.NewGuid();
+        var legacy = Directory.CreateDirectory(Path.Combine(_legacyRoot, "images"));
+        var oldPath = Path.Combine(legacy.FullName, $"{recovered}.jpg");
+        File.WriteAllBytes(oldPath, [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(legacy.FullName, $"{missing}.png.tmp"), [4]);
+        storage.RecordImage(recovered, note, oldPath);
+        storage.RecordImage(missing, note, Path.Combine(legacy.FullName, $"{missing}.png"));
+        for (int i = 0; i < 3; i++)
+        {
+            storage.MarkFailed(recovered);
+            storage.MarkFailed(missing);
+        }
+
+        LatteLegacyDataMigrator.MigrateIfNeeded(_legacyRoot);
+        storage.RepairMigratedPaths();
+        var image = Assert.Single(storage.GetUnsyncedImages());
+        Assert.Equal(recovered, image.Id);
+        Assert.Equal(0, image.RetryCount);
+        Assert.Equal(Path.Combine(LatteAppPaths.ImagesDirectory, $"{recovered}.jpg"), image.FilePath);
+        Assert.Equal(image.FilePath, LatteAppPaths.FindImage(recovered.ToString("N")));
+        Assert.Null(LatteAppPaths.FindImage(missing.ToString()));
+
+        storage.MarkFailed(recovered);
+        storage.RepairMigratedPaths();
+        Assert.Equal(1, Assert.Single(storage.GetUnsyncedImages()).RetryCount);
     }
 
     private static void TryDelete(string path)

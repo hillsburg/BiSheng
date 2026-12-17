@@ -126,7 +126,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         }
 
         /// <summary>
-        /// 当前文档路径，粘贴图片时会保存到同级 images 目录
+        /// 当前文档路径，供打开和保存文件时使用。
         /// </summary>
         public string? DocumentPath
         {
@@ -142,6 +142,9 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             get => (IImageResolver?)GetValue(ImageResolverProperty);
             set => SetValue(ImageResolverProperty, value);
         }
+
+        /// <summary>宿主指定的图片目录。独立使用控件时保留原有的相对应用目录布局。</summary>
+        public string ImageSaveDirectory { get; set; } = Path.Combine(AppContext.BaseDirectory, "images");
 
         /// <summary>
         /// 图片粘贴事件：当用户粘贴图片时触发
@@ -660,14 +663,11 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         {
             if (!ClipboardHelper.HasImageInClipboard()) return false;
 
-            // 确定保存目录：统一使用应用目录下的 images 文件夹
-            string saveDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "images");
-
             // 生成 UUID 作为文件名
             var imageId = Guid.NewGuid();
             string fileName = $"{imageId}.png";
 
-            var imagePath = ClipboardHelper.GetImageFromClipboard(saveDir, fileName);
+            var imagePath = ClipboardHelper.GetImageFromClipboard(ImageSaveDirectory, fileName);
             if (imagePath == null) return false;
 
             // 校验文件大小，>10MB 则压缩（降低分辨率重编码）

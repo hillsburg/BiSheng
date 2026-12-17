@@ -442,7 +442,7 @@ public class ExportService
         {
             var path = !string.IsNullOrEmpty(image.FilePath) && File.Exists(image.FilePath)
                 ? image.FilePath
-                : TryImagesDirectoryPath(image.Id.ToString());
+                : LatteAppPaths.FindImage(image.Id.ToString());
 
             if (string.IsNullOrEmpty(path))
             {
@@ -479,7 +479,7 @@ public class ExportService
                 return mapped;
             }
 
-            return TryImagesDirectoryPath(imageId);
+            return LatteAppPaths.FindImage(imageId);
         }
 
         if (Path.IsPathRooted(url) && File.Exists(url))
@@ -524,25 +524,6 @@ public class ExportService
         }
 
         return null;
-    }
-
-    /// <summary>images 目录下按 UUID 查找图片文件</summary>
-    private static string? TryImagesDirectoryPath(string imageId)
-    {
-        var imagesDir = LatteAppPaths.ImagesDirectory;
-        if (!Directory.Exists(imagesDir))
-        {
-            return null;
-        }
-
-        var pngPath = Path.Combine(imagesDir, $"{imageId}.png");
-        if (File.Exists(pngPath))
-        {
-            return pngPath;
-        }
-
-        var matches = Directory.EnumerateFiles(imagesDir, $"{imageId}.*").ToList();
-        return matches.Count > 0 ? matches[0] : null;
     }
 
     private static bool TryParseBishengImageId(string url, out string imageId)

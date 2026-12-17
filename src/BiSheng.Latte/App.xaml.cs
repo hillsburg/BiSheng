@@ -84,6 +84,19 @@ public partial class App : Application
         SqliteConnection.ClearAllPools();
         LocalDatabaseBackupService.TryRunScheduledBackup(DataSafetySettings.Load(), onExit: false);
 
+        if (integrity.Ok)
+        {
+            try
+            {
+                LatteHost.GetRequiredService<ImageStorageService>().RepairMigratedPaths();
+            }
+            catch (Exception ex)
+            {
+                // 图片目录暂时不可用时仍允许用户打开笔记，下次启动再尝试修复。
+                LogHelper.Error("修复迁移后的图片路径失败", ex);
+            }
+        }
+
         LatteHost.GetRequiredService<LocalEditJournalService>().PruneIfNeeded();
         LatteHost.GetRequiredService<SyncConflictCleanupService>().PruneIfNeeded();
         LatteHost.GetRequiredService<TrashService>().PurgeExpired();
