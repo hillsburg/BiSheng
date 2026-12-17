@@ -147,7 +147,7 @@ public class ImageStorageService
     /// <summary>
     /// 根据文件扩展名推断 MIME 类型
     /// </summary>
-    private static string GuessContentType(string filePath)
+    internal static string GuessContentType(string filePath)
     {
         var ext = Path.GetExtension(filePath).ToLowerInvariant();
         return ext switch

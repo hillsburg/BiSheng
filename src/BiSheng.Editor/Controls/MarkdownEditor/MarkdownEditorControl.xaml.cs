@@ -664,25 +664,23 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         // ===== 图片粘贴（UUID 命名 + bisheng:// URI + 通知宿主） =====
 
         /// <summary>
-        /// 粘贴图片：生成 UUID → 保存到 images/{uuid}.png → 校验大小 → 插入 bisheng:// URI → 触发事件
+        /// 粘贴图片：以 UUID 保存文件，按实际格式记录路径，正文只引用与扩展名无关的 URI。
         /// </summary>
         private bool HandlePasteImage()
         {
-            if (!ClipboardHelper.HasImageInClipboard()) return false;
+            if (!ClipboardHelper.HasImageInClipboard())
+            {
+                return false;
+            }
 
             // 生成 UUID 作为文件名
             var imageId = Guid.NewGuid();
             string fileName = $"{imageId}.png";
 
             var imagePath = ClipboardHelper.GetImageFromClipboard(ImageSaveDirectory, fileName);
-            if (imagePath == null) return false;
-
-            // 校验文件大小，>10MB 则压缩（降低分辨率重编码）
-            const long maxSizeBytes = 10 * 1024 * 1024;
-            var fileInfo = new FileInfo(imagePath);
-            if (fileInfo.Length > maxSizeBytes)
+            if (imagePath == null)
             {
-                imagePath = ClipboardHelper.CompressImage(imagePath, maxSizeBytes);
+                return false;
             }
 
             // 插入 bisheng:// 自定义 URI

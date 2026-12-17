@@ -1,5 +1,6 @@
 using System.IO;
 using BiSheng.Latte.Data;
+using BiSheng.Editor.Clipboard;
 using BiSheng.Latte.Services;
 using BiSheng.Latte.Tests.Fixtures;
 
@@ -63,6 +64,30 @@ public sealed class LatteLegacyDataMigratorTests : IDisposable
         Assert.Equal("new", File.ReadAllText(LatteAppPaths.DatabaseFile));
         Assert.True(File.Exists(legacyDb));
         Assert.Contains("local.db", result.Summary, StringComparison.Ordinal);
+    }
+
+    /// <summary>从文件管理器导入图片时，文件名、上传类型和离线读取路径都应匹配原始字节。</summary>
+    [Theory]
+    [InlineData(".JPG", "image/jpeg")]
+    [InlineData(".gif", "image/gif")]
+    [InlineData(".webp", "image/webp")]
+    [InlineData(".png", "image/png")]
+    public void ImportImageFile_PreservesFormatAndSource(string extension, string mime)
+    {
+        var source = Path.Combine(_legacyRoot, "原图" + extension);
+        byte[] bytes = [1, 2, 3, 4];
+        File.WriteAllBytes(source, bytes);
+        var id = Guid.NewGuid();
+        Directory.CreateDirectory(LatteAppPaths.ImagesDirectory);
+        var target = Path.Combine(LatteAppPaths.ImagesDirectory, $"{id}.png");
+        var path = ClipboardHelper.ImportImageFile(source, target);
+
+        Assert.NotNull(path);
+        Assert.Equal(extension.ToLowerInvariant(), Path.GetExtension(path));
+        Assert.Equal(mime, ImageStorageService.GuessContentType(path));
+        Assert.Equal(path, LatteAppPaths.FindImage(id.ToString()));
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Assert.Equal(bytes, File.ReadAllBytes(source));
     }
 
     /// <summary>离线粘贴的图片迁移后应可显示并重新上传，缺失的文件不能误判为已恢复。</summary>

@@ -156,7 +156,7 @@ public class ApiClient : IDisposable
         {
             using var content = new MultipartFormDataContent();
             var fileContent = new ByteArrayContent(fileBytes);
-            fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(ImageStorageService.GuessContentType(fileName));
             content.Add(fileContent, "file", fileName);
             var response = await GetHttp().PostAsync(url, content);
             var result = await ReadJsonAsync<JsonElement>(response);

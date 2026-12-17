@@ -6,7 +6,7 @@ namespace BiSheng.Latte.Data.Entities;
 /// 本地图片实体：记录笔记中粘贴的每张图片的元数据
 /// 
 /// 数据流：
-/// 粘贴图片 → 生成 UUID → 保存到 images/{uuid}.png → 写入本表(Synced=false)
+/// 粘贴图片 → 生成 UUID → 按图片格式保存到 images 目录 → 写入本表(Synced=false)
 /// → ImageSyncService 后台上传 → 标记 Synced=true
 /// </summary>
 public class LocalImage
