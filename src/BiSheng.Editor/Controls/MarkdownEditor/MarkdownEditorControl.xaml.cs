@@ -13,6 +13,7 @@ using BiSheng.Editor.Clipboard;
 using BiSheng.Editor.Parsing;
 using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Document;
+using ICSharpCode.AvalonEdit.Highlighting;
 using ICSharpCode.AvalonEdit.Rendering;
 
 namespace BiSheng.Editor.Controls.MarkdownEditor
@@ -94,6 +95,8 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
 
                 // 重新注册
                 textView.ElementGenerators.Add(control._imageRenderer);
+                // 新渲染器也要保留当前行的图片源码，不能等到下次移动光标才同步。
+                control.SyncCaretToLineTransformer();
                 textView.Redraw();
             }
         }
@@ -240,6 +243,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             Editor.TextArea.LeftMargins.Add(_headingMargin);
 
             Editor.TextArea.PreviewKeyDown += OnPreviewKeyDown;
+            DataObject.AddCopyingHandler(Editor.TextArea, OnCopying);
             Editor.TextArea.Caret.PositionChanged += OnCaretPositionChanged;
             Editor.TextArea.PreviewMouseLeftButtonDown += OnTextAreaMouseLeftButtonDown;
             // AvalonEdit 先完成选区命中并标记事件已处理，随后才能改变光标行的排版。
@@ -501,8 +505,14 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
 
         // ===== 键盘事件 =====
 
+        /// <summary>自定义编辑命令直接修改文档，必须在访问剪贴板和写入图片前检查只读状态。</summary>
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (Editor.IsReadOnly)
+            {
+                return;
+            }
+
             if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control)
             {
                 WrapSelection("**");
@@ -521,17 +531,15 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control)
             {
                 if (HandlePasteImage())
+                {
                     e.Handled = true;
-            }
-            else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
-            {
-                HandleCopy();
+                }
             }
             else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && HandleTaskListEnter())
             {
                 e.Handled = true;
             }
-            else if (e.Key == Key.Back && !Editor.IsReadOnly && Editor.SelectionLength == 0)
+            else if (e.Key == Key.Back && Editor.SelectionLength == 0)
             {
                 if (HandleBackspaceDeleteSyntax())
                 {
@@ -543,7 +551,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         /// <summary>有正文的任务项在行尾回车时续写；只有勾选框时按普通换行处理。</summary>
         private bool HandleTaskListEnter()
         {
-            if (Editor.IsReadOnly || Editor.SelectionLength != 0)
+            if (Editor.SelectionLength != 0)
             {
                 return false;
             }
@@ -688,12 +696,17 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             return true;
         }
 
-        private void HandleCopy()
+        /// <summary>仅替换选区的 HTML 格式，保留原文及整行复制标志，由 AvalonEdit 统一写入剪贴板。</summary>
+        private void OnCopying(object sender, DataObjectCopyingEventArgs e)
         {
-            if (Editor.SelectionLength == 0) return;
-            var selectedText = Editor.SelectedText;
-            var html = ClipboardHelper.MarkdownToSimpleHtml(selectedText);
-            ClipboardHelper.CopyAsRichText(selectedText, html);
+            if (e.IsDragDrop || Editor.SelectionLength == 0 || e.DataObject is not DataObject data
+                || !data.GetDataPresent(DataFormats.Html))
+            {
+                return;
+            }
+
+            var html = ClipboardHelper.MarkdownToSimpleHtml(Editor.SelectedText.ReplaceLineEndings("\n"));
+            HtmlClipboard.SetHtml(data, html);
         }
 
         // ===== 主题切换 =====

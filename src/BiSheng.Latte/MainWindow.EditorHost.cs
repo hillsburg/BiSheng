@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using BiSheng.Latte.Data.Entities;
 using BiSheng.Latte.Models;
 using BiSheng.Latte.Services;
 using BiSheng.Latte.ViewModels;
@@ -52,9 +53,7 @@ public partial class MainWindow
             var caret = NoteEditor.TextEditor.CaretOffset;
             var scroll = NoteEditor.TextEditor.TextArea.TextView.VerticalOffset;
 
-            _isLoadingNote = true;
-            NoteEditor.Text = newText;
-            _isLoadingNote = false;
+            RunNoteLoad(() => NoteEditor.Text = newText);
 
             NoteEditor.TextEditor.CaretOffset = Math.Min(caret, NoteEditor.TextEditor.Document.TextLength);
             Dispatcher.BeginInvoke(() =>
@@ -75,11 +74,7 @@ public partial class MainWindow
                     NoteEditor.TextEditor.CaretOffset);
             }
 
-            _isLoadingNote = true;
-            ResetOutline();
-
-            _vm.Editor.LoadNote(note, NoteEditor.Text);
-            NoteEditor.Text = _vm.Editor.EditorContent;
+            LoadEditorNote(note);
 
             var searchNav = _vm.Editor.ConsumePendingNavigation(note.Id);
             if (searchNav != null)
@@ -125,27 +120,16 @@ public partial class MainWindow
                 }
             }
 
-            _isLoadingNote = false;
             RequestOutlineRefresh();
         };
 
-        _vm.NoteClosed += () => Dispatcher.Invoke(() =>
-        {
-            _isLoadingNote = true;
-            ResetOutline();
-            NoteEditor.Text = string.Empty;
-            _isLoadingNote = false;
-        });
+        _vm.NoteClosed += () => Dispatcher.Invoke(() => LoadEditorNote(null));
 
         _vm.NoteList.NoteCreated += note =>
         {
             Dispatcher.Invoke(() =>
             {
-                _isLoadingNote = true;
-                ResetOutline();
-                _vm.Editor.LoadNote(note, NoteEditor.Text);
-                NoteEditor.Text = _vm.Editor.EditorContent;
-                _isLoadingNote = false;
+                LoadEditorNote(note);
                 RequestOutlineRefresh();
             });
         };
@@ -171,6 +155,38 @@ public partial class MainWindow
                 NoteEditor.TextEditor.TextArea.TextView.Redraw();
             });
         };
+    }
+
+    /// <summary>切换和新建笔记共用正文加载流程，关闭时传入空值清空正文和大纲。</summary>
+    private void LoadEditorNote(LocalNote? note)
+    {
+        RunNoteLoad(() =>
+        {
+            ResetOutline();
+            if (note == null)
+            {
+                NoteEditor.Text = string.Empty;
+                return;
+            }
+
+            _vm.Editor.LoadNote(note, NoteEditor.Text);
+            NoteEditor.Text = _vm.Editor.EditorContent;
+        });
+    }
+
+    /// <summary>恢复进入前的标志，确保加载异常或嵌套回调不会关闭后续编辑的变更检测。</summary>
+    private void RunNoteLoad(Action load)
+    {
+        bool previous = _isLoadingNote;
+        _isLoadingNote = true;
+        try
+        {
+            load();
+        }
+        finally
+        {
+            _isLoadingNote = previous;
+        }
     }
 
     /// <summary>从磁盘或传入快照加载外观设置并应用到全局与编辑器</summary>
