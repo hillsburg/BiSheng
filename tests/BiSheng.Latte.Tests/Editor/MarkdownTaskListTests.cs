@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using BiSheng.Editor.Controls.MarkdownEditor;
 using BiSheng.Editor.Controls.MarkdownEditor.Themes;
+using BiSheng.Editor.Rendering;
 using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Rendering;
 
@@ -15,16 +16,39 @@ namespace BiSheng.Latte.Tests.Editor;
 [Collection("WpfSta")]
 public sealed class MarkdownTaskListTests
 {
-    /// <summary>在同一个 STA 线程验证渲染、勾选和键盘编辑，复用编辑器共享的主题资源。</summary>
+    /// <summary>在同一个 STA 线程验证重载后的渲染、勾选和键盘编辑，复用编辑器共享的主题资源。</summary>
     [StaFact]
     public void TaskLists_RenderAndEditMarkdown()
     {
         var control = new MarkdownEditorControl();
         control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        VerifyEditorReload(control);
         var editor = control.TextEditor;
         VerifyToggleAndUndo(editor);
         VerifyEditingKeys(editor);
         VerifyThemeAndFontSize(control);
+    }
+
+    /// <summary>重新加载应复用原有标题栏和渲染组件，同时应用卸载期间修改的字号。</summary>
+    private static void VerifyEditorReload(MarkdownEditorControl control)
+    {
+        control.Text = "# 工作记录\n### 建议\n- [ ] 任务";
+        var area = control.TextEditor.TextArea;
+        var view = area.TextView;
+        var headingMargin = Assert.Single(area.LeftMargins.OfType<HeadingMargin>());
+        var transformers = view.LineTransformers.ToArray();
+        var backgrounds = view.BackgroundRenderers.ToArray();
+        var generators = view.ElementGenerators.ToArray();
+
+        control.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+        control.EditorFontSize = 20;
+        control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+
+        Assert.Same(headingMargin, Assert.Single(area.LeftMargins.OfType<HeadingMargin>()));
+        Assert.Equal(transformers, view.LineTransformers);
+        Assert.Equal(backgrounds, view.BackgroundRenderers);
+        Assert.Equal(generators, view.ElementGenerators);
+        Assert.Equal(20, control.TextEditor.FontSize);
     }
 
     /// <summary>切换状态只改一个字符，保留选区并可撤销；围栏内的示例保持源码。</summary>
