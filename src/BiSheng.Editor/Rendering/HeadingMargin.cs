@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using BiSheng.Editor.Model;
-using BiSheng.Editor.Parsing;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Editing;
 using ICSharpCode.AvalonEdit.Rendering;
@@ -18,7 +17,7 @@ namespace BiSheng.Editor.Rendering;
 /// <para>核心逻辑流程：</para>
 /// <list type="number">
 ///   <item>订阅 TextView 的 VisualLinesChanged 和 ScrollOffsetChanged 事件，触发重绘</item>
-///   <item>OnRender 中遍历所有可见 VisualLine，通过 LineMarkdownAnalyzer 判断是否为标题行</item>
+///   <item>遍历可见行，读取文档模型中已考虑代码围栏的最终行类型</item>
 ///   <item>对标题行（H1~H6），使用 FormattedText 在行文字实际高度的垂直中心绘制标签</item>
 /// </list>
 ///
@@ -41,8 +40,12 @@ public class HeadingMargin : AbstractMargin
     /// <summary>标题标记颜色，跟随主题 HeadingColor 变化</summary>
     public Brush LabelBrush { get; set; } = new SolidColorBrush(Color.FromRgb(26, 26, 26));
 
-    public HeadingMargin()
+    private readonly MarkdownDocumentModel _model;
+
+    /// <summary>与正文共享模型，避免滚动时重复解析，也避免将代码注释绘制为标题。</summary>
+    public HeadingMargin(MarkdownDocumentModel model)
     {
+        _model = model;
         IsHitTestVisible = false;
         Cursor = Cursors.IBeam;
     }
@@ -97,7 +100,7 @@ public class HeadingMargin : AbstractMargin
     /// <list type="number">
     ///   <item>获取当前滚动偏移量 verticalOffset，用于将文档坐标转换为视口坐标</item>
     ///   <item>遍历所有可见 VisualLine，跳过已释放的行和重复文档行</item>
-    ///   <item>通过 LineMarkdownAnalyzer.AnalyzeLineType 分析行类型，提取 H1~H6 级别</item>
+    ///   <item>从文档模型读取 H1~H6 级别</item>
     ///   <item>对标题行，计算文字实际高度的垂直中心（LineTop + TextLine.Height/2）</item>
     ///   <item>创建 FormattedText 标签，在 32px 宽度内水平居中、垂直居中对齐绘制</item>
     /// </list>
@@ -105,11 +108,10 @@ public class HeadingMargin : AbstractMargin
     protected override void OnRender(DrawingContext drawingContext)
     {
         var textView = TextView;
-        if (textView == null || !textView.VisualLinesValid || textView.VisualLines.Count == 0)
+        if (textView == null || !textView.VisualLinesValid || textView.VisualLines.Count == 0 || Document == null)
+        {
             return;
-
-        var document = Document;
-        if (document == null) return;
+        }
 
         // 滚动偏移量：将文档绝对 Y 坐标转换为视口内相对 Y 坐标
         double verticalOffset = textView.VerticalOffset;
@@ -120,25 +122,27 @@ public class HeadingMargin : AbstractMargin
         int lastLineNum = -1;
         foreach (var visualLine in textView.VisualLines)
         {
-            if (visualLine.IsDisposed) continue;
+            if (visualLine.IsDisposed)
+            {
+                continue;
+            }
 
             // 同一文档行可能有多个 VisualLine（word wrap），只处理第一个
             int lineNum = visualLine.FirstDocumentLine.LineNumber;
-            if (lineNum == lastLineNum) continue;
+            if (lineNum == lastLineNum)
+            {
+                continue;
+            }
             lastLineNum = lineNum;
 
             var firstTextLine = visualLine.TextLines.FirstOrDefault();
-            if (firstTextLine == null) continue;
-
-            // 读取行文本并判断是否为标题
-            var docLine = visualLine.FirstDocumentLine;
-            if (docLine.Length == 0) continue;
-
-            string lineText = document.GetText(docLine.Offset, docLine.Length);
-            var lineType = LineMarkdownAnalyzer.AnalyzeLineType(lineText);
+            if (firstTextLine == null)
+            {
+                continue;
+            }
 
             // 提取标题级别（1~6），非标题返回 0
-            int headingLevel = lineType switch
+            int headingLevel = _model.GetLineState(lineNum - 1).Type switch
             {
                 LineType.Heading1 => 1,
                 LineType.Heading2 => 2,
@@ -149,7 +153,10 @@ public class HeadingMargin : AbstractMargin
                 _ => 0
             };
 
-            if (headingLevel == 0) continue;
+            if (headingLevel == 0)
+            {
+                continue;
+            }
 
             // 【关键】使用文字实际高度（TextLine.Height）的中心，
             // 而非 LineMiddle（包含 LineSpacing 间隙），确保标签与文字对齐

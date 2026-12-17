@@ -149,7 +149,7 @@ namespace BiSheng.Editor.Model
             {
                 LineNumber = lineIndex,
                 RawText = text,
-                IsFence = text.TrimStart().StartsWith("```", StringComparison.Ordinal)
+                Fence = CodeFence.Parse(text)
             };
         }
 
@@ -161,7 +161,7 @@ namespace BiSheng.Editor.Model
         {
             int changedFirst = -1;
             int changedLast = -1;
-            bool inCodeBlock = false;
+            CodeFence open = default;
             int codeBlockStart = -1;
 
             for (int i = 0; i < _lines.Count; i++)
@@ -173,25 +173,23 @@ namespace BiSheng.Editor.Model
                 state.BlockStartLine = -1;
                 state.BlockEndLine = -1;
 
-                if (state.IsFence)
+                if (state.Fence.TryAdvance(ref open))
                 {
                     state.Type = LineType.CodeBlock;
                     ClearMarkers(state);
-                    if (!inCodeBlock)
+                    if (open.IsPresent)
                     {
-                        inCodeBlock = true;
                         codeBlockStart = i;
                     }
                     else
                     {
-                        inCodeBlock = false;
                         state.BlockStartLine = codeBlockStart;
                         // 回填起始行的 BlockEndLine
                         _lines[codeBlockStart].BlockEndLine = i;
                         codeBlockStart = -1;
                     }
                 }
-                else if (inCodeBlock)
+                else if (open.IsPresent)
                 {
                     state.Type = LineType.CodeBlockContent;
                     state.BlockStartLine = codeBlockStart;

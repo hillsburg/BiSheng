@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using BiSheng.Latte.ViewModels;
+using BiSheng.Editor.Model;
 using ICSharpCode.AvalonEdit.Document;
 
 namespace BiSheng.Latte.Tests.Editor;
@@ -10,6 +11,33 @@ namespace BiSheng.Latte.Tests.Editor;
 /// <summary>验证同一笔记在增量编辑时保留标题节点及其交互状态。</summary>
 public sealed class OutlineViewModelTests
 {
+    /// <summary>标题缩进、Tab 和混合换行不影响大纲；代码示例中的假标题不参与导航。</summary>
+    [Theory]
+    [InlineData("````sh", "```", "~~~~", "`````")]
+    [InlineData("  ~~~sh", "~~", "```", "~~~  ")]
+    public void Headings_AgreeWithDocumentAcrossFences(string start, string shorter, string other, string end)
+    {
+        var document = new TextDocument(
+            $"  #\t标题  \r\n{start}\n# 注释\r{shorter}\n{other}\n{start}\n## 示例\n{end}\n  ## 小节\n```\n# 未闭合");
+        var model = new MarkdownDocumentModel(document);
+        var headings = OutlineViewModel.ParseFlatHeadings(document.Text);
+
+        Assert.Equal(new[] { 1, 9 }, headings.Select(h => h.LineNumber));
+        Assert.Equal(new[] { "标题", "小节" }, headings.Select(h => h.Title));
+        Assert.Equal(LineType.Heading1, model.GetLineState(0).Type);
+        Assert.Equal(LineType.Heading2, model.GetLineState(8).Type);
+        Assert.Equal(7, model.GetLineState(1).BlockEndLine);
+        foreach (int index in new[] { 2, 3, 4, 5, 6, 10 })
+        {
+            Assert.Equal(LineType.CodeBlockContent, model.GetLineState(index).Type);
+        }
+
+        var outline = new OutlineViewModel();
+        outline.ApplyHeadings(document, headings);
+        var child = Assert.Single(Assert.Single(outline.Items).Children);
+        Assert.Equal(9, outline.FindHeadingLine(document, child)?.LineNumber);
+    }
+
     /// <summary>正文修改和前方增行不重建集合，跳转在去抖期间也使用实时位置。</summary>
     [Fact]
     public void BodyEdits_PreserveNodesAndKeepNavigationCurrent()

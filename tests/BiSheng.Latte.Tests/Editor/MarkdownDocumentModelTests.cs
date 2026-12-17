@@ -17,7 +17,7 @@ public sealed class MarkdownDocumentModelTests
         [
             "```", "```\n", "\n```\n", "\n", "\r\n", "# 标题", "- 列表", "1. 序号", "> 引用",
             "**粗体**", "*斜体*", "`code`", "[链接](https://example.com)", "![图](a.png)",
-            "普通文字", "---", "  ", "x"
+            "普通文字", "---", "  ", "x", "~~~", "~~~~\n", "````", "\n~~~sh\n"
         ];
 
         var document = new TextDocument("# 开头\n正文 **粗** 体\n```\ncode\n```\n- a\n- b\n");

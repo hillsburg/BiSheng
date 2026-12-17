@@ -8,16 +8,12 @@ namespace BiSheng.Editor.Parsing
     /// </summary>
     public static class LineMarkdownAnalyzer
     {
-        // 标题: # ~ ######
-        private static readonly Regex HeadingRegex = new(@"^(#{1,6})\s+", RegexOptions.Compiled);
         // 无序列表: - * + 开头
         private static readonly Regex BulletListRegex = new(@"^(\s*)([-*+])\s+", RegexOptions.Compiled);
         // 有序列表: 数字. 开头
         private static readonly Regex OrderedListRegex = new(@"^(\s*)(\d+)\.\s+", RegexOptions.Compiled);
         // 引用: > 开头
         private static readonly Regex BlockQuoteRegex = new(@"^>\s?", RegexOptions.Compiled);
-        // 代码块: ``` 开头
-        private static readonly Regex CodeBlockFenceRegex = new(@"^```", RegexOptions.Compiled);
         // 水平分割线: --- 或 ***
         private static readonly Regex HorizontalRuleRegex = new(@"^(-{3,}|\*{3,}|_{3,})\s*$", RegexOptions.Compiled);
         // 图片: ![alt](url)，url 允许一层成对括号（同链接）
@@ -39,14 +35,15 @@ namespace BiSheng.Editor.Parsing
         public static LineType AnalyzeLineType(string line)
         {
             if (string.IsNullOrWhiteSpace(line))
+            {
                 return LineType.EmptyLine;
+            }
 
             line = line.TrimStart();
 
-            if (HeadingRegex.IsMatch(line))
+            int level = GetHeadingLevel(line, out _);
+            if (level > 0)
             {
-                var match = HeadingRegex.Match(line);
-                int level = match.Groups[1].Length;
                 return level switch
                 {
                     1 => LineType.Heading1,
@@ -59,8 +56,10 @@ namespace BiSheng.Editor.Parsing
                 };
             }
 
-            if (CodeBlockFenceRegex.IsMatch(line))
+            if (CodeFence.Parse(line).IsPresent)
+            {
                 return LineType.CodeBlock;
+            }
 
             if (HorizontalRuleRegex.IsMatch(line))
                 return LineType.HorizontalRule;
@@ -275,20 +274,28 @@ namespace BiSheng.Editor.Parsing
         /// </summary>
         public static int GetHeadingPrefixLength(string line)
         {
-            if (string.IsNullOrEmpty(line))
-            {
-                return 0;
-            }
+            GetHeadingLevel(line, out int prefixLength);
+            return prefixLength;
+        }
 
+        /// <summary>正文和大纲共用的标题规则。前缀含缩进及井号后的连续空白，非标题返回零。</summary>
+        public static int GetHeadingLevel(ReadOnlySpan<char> line, out int prefixLength)
+        {
+            prefixLength = 0;
             var trimmed = line.TrimStart();
-            var match = HeadingRegex.Match(trimmed);
-            if (!match.Success)
+            int level = 0;
+            while (level < trimmed.Length && level < 6 && trimmed[level] == '#')
+            {
+                level++;
+            }
+
+            if (level == 0 || level == trimmed.Length || !char.IsWhiteSpace(trimmed[level]))
             {
                 return 0;
             }
 
-            int indent = line.Length - trimmed.Length;
-            return indent + match.Length;
+            prefixLength = line.Length - trimmed[level..].TrimStart().Length;
+            return level;
         }
 
         /// <summary>

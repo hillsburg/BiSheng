@@ -236,7 +236,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             // 左侧标题标记 Margin（H1~H6 标签），通过 LeftMargins 添加到 TextArea 左侧边栏。
             // 行号和分割虚线通过 ShowLineNumbers=True 自动添加到 RightMargins（右侧边栏），
             // 视觉布局：[HeadingMargin] [文本内容] | [分割虚线] [行号]
-            _headingMargin = new HeadingMargin { LabelBrush = _theme.HeadingColor };
+            _headingMargin = new HeadingMargin(_documentModel) { LabelBrush = _theme.HeadingColor };
             Editor.TextArea.LeftMargins.Add(_headingMargin);
 
             Editor.TextArea.PreviewKeyDown += OnPreviewKeyDown;
@@ -602,8 +602,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
                     => LineMarkdownAnalyzer.GetListPrefixLength(text),
                 LineType.BlockQuote
                     => LineMarkdownAnalyzer.GetBlockQuotePrefixLength(text),
-                LineType.CodeBlock
-                    => text.TrimStart().StartsWith("```") ? text.Length : 0,
+                LineType.CodeBlock => text.Length,
                 LineType.HorizontalRule
                     => text.TrimEnd().Length,
                 _ => 0

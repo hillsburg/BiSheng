@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using BiSheng.Latte.Models;
+using BiSheng.Editor.Parsing;
 using ICSharpCode.AvalonEdit.Document;
 
 namespace BiSheng.Latte.ViewModels;
@@ -23,15 +24,20 @@ public class OutlineViewModel
         }
 
         var lineNumber = 1;
+        CodeFence open = default;
         ReadOnlySpan<char> remaining = markdown.AsSpan();
         while (remaining.Length > 0)
         {
             int newline = remaining.IndexOfAny('\r', '\n');
             var line = newline >= 0 ? remaining[..newline] : remaining;
-            var title = GetHeadingTitle(line, out int level);
-            if (!title.IsEmpty)
+            // 围栏内的注释和 Markdown 示例均不应进入大纲。
+            if (!CodeFence.Parse(line).TryAdvance(ref open) && !open.IsPresent)
             {
-                flatItems.Add(new OutlineHeading(lineNumber, level, title.ToString()));
+                var title = GetHeadingTitle(line, out int level);
+                if (!title.IsEmpty)
+                {
+                    flatItems.Add(new OutlineHeading(lineNumber, level, title.ToString()));
+                }
             }
 
             if (newline < 0)
@@ -84,7 +90,9 @@ public class OutlineViewModel
             {
                 var line = document.GetLineByNumber(heading.LineNumber);
                 // 锚点放在首个 # 之后，保证整行删除时它随原位置消失。
-                item = new OutlineItem(document.CreateAnchor(line.Offset + 1), heading);
+                var text = document.GetText(line.Offset, line.Length).AsSpan();
+                int indent = text.Length - text.TrimStart().Length;
+                item = new OutlineItem(document.CreateAnchor(line.Offset + indent + 1), heading);
             }
             else
             {
@@ -244,14 +252,7 @@ public class OutlineViewModel
     /// <summary>返回标题正文，同时识别级别；导航和后台解析使用同一规则。</summary>
     private static ReadOnlySpan<char> GetHeadingTitle(ReadOnlySpan<char> line, out int level)
     {
-        level = 0;
-        while (level < line.Length && level < 6 && line[level] == '#')
-        {
-            level++;
-        }
-
-        return level > 0 && level < line.Length && line[level] == ' '
-            ? line[(level + 1)..].Trim()
-            : default;
+        level = LineMarkdownAnalyzer.GetHeadingLevel(line, out int prefix);
+        return level > 0 ? line[prefix..].TrimEnd() : default;
     }
 }
