@@ -3,6 +3,7 @@ using BiSheng.Editor.Model;
 using BiSheng.Editor.Parsing;
 using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Document;
+using ICSharpCode.AvalonEdit.Editing;
 
 namespace BiSheng.Editor.Controls.MarkdownEditor;
 
@@ -40,7 +41,9 @@ internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentMod
             case Key.V when modifiers == ModifierKeys.Control:
                 return pasteImage();
             case Key.Enter when modifiers == ModifierKeys.None:
-                return HandleTaskListEnter();
+                return HandleEnter();
+            case Key.Tab when modifiers == ModifierKeys.None:
+                return IndentListItem();
             case Key.Back when editor.SelectionLength == 0:
                 return HandleBackspaceDeleteSyntax();
             default:
@@ -48,37 +51,150 @@ internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentMod
         }
     }
 
-    /// <summary>有正文的任务项在行尾回车时续写；只有勾选框时按普通换行处理。</summary>
-    private bool HandleTaskListEnter()
+    /// <summary>只在行尾续写，行中拆分和选区替换沿用编辑器的默认行为。</summary>
+    private bool HandleEnter()
     {
-        if (editor.SelectionLength != 0)
+        if (!editor.TextArea.Selection.IsEmpty)
         {
             return false;
         }
 
         var document = editor.Document;
         var line = document.GetLineByOffset(editor.CaretOffset);
+        if (editor.CaretOffset != line.EndOffset)
+        {
+            return false;
+        }
+
+        // 先按模型过滤，避免把围栏代码中的列表或引用示例当作正文。
         var state = model.GetLineState(line.LineNumber - 1);
-        if (editor.CaretOffset != line.EndOffset || state.Type != LineType.TaskList
-            || !LineMarkdownAnalyzer.TryGetListPrefixInfo(state.RawText, out var prefix)
-            || prefix.TaskStateOffset is not int stateOffset)
+        string text = state.RawText;
+        string? nextPrefix;
+        if (state.Type == LineType.BlockQuote)
+        {
+            nextPrefix = GetQuotePrefix(text, out int lastMarker);
+            if (nextPrefix.Length == text.Length)
+            {
+                // 空引用每次退出一层，最后一层的行首缩进也一起清除。
+                document.Remove(line.Offset + lastMarker, text.Length - lastMarker);
+                return true;
+            }
+        }
+        else if (IsList(state.Type) && LineMarkdownAnalyzer.TryGetListPrefixInfo(text, out var prefix))
+        {
+            if (prefix.PrefixLength == text.Length)
+            {
+                // 空任务框仍能记录状态，保留它并交给 AvalonEdit 正常换行。
+                if (prefix.TaskStateOffset.HasValue)
+                {
+                    return false;
+                }
+
+                document.Remove(line.Offset, line.Length);
+                return true;
+            }
+
+            nextPrefix = GetNextListPrefix(text, prefix);
+            if (nextPrefix == null)
+            {
+                return false;
+            }
+        }
+        else
         {
             return false;
         }
 
-        if (prefix.PrefixLength == line.Length)
-        {
-            // 单独的勾选框也有意义，交给 AvalonEdit 换行以保留上一行的内容和状态。
-            return false;
-        }
-
-        // 复用原列表符号和缩进，续写项一律从未完成开始。
-        string newLine = TextUtilities.GetNewLineFromDocument(document, line.LineNumber);
-        string nextTask = newLine + state.RawText[..stateOffset] + " ] ";
+        // 换行与前缀一次插入，撤销时不会留下半个列表项。
+        string insertion = TextUtilities.GetNewLineFromDocument(document, line.LineNumber) + nextPrefix;
         int offset = line.EndOffset;
-        document.Insert(offset, nextTask);
-        editor.CaretOffset = offset + nextTask.Length;
+        document.Insert(offset, insertion);
+        editor.CaretOffset = offset + insertion.Length;
+        editor.TextArea.Caret.BringCaretToView();
         return true;
+    }
+
+    /// <summary>保留嵌套引用标记之间的原始空白，同时定位空引用应移除的最内层。</summary>
+    private static string GetQuotePrefix(string text, out int lastMarker)
+    {
+        lastMarker = 0;
+        int end = LineMarkdownAnalyzer.GetBlockQuotePrefixLength(text);
+        while (end < text.Length)
+        {
+            if (text[end] == '>')
+            {
+                lastMarker = end;
+            }
+            else if (!char.IsWhiteSpace(text[end]))
+            {
+                break;
+            }
+
+            end++;
+        }
+
+        return text[..end];
+    }
+
+    /// <summary>沿用列表符号和缩进，任务重置为未完成，序号仅对新行递增。</summary>
+    private static string? GetNextListPrefix(string text, ListPrefixInfo prefix)
+    {
+        if (prefix.TaskStateOffset is int stateOffset)
+        {
+            return text[..stateOffset] + " ] ";
+        }
+
+        if (prefix.OrderedNumber is not string number)
+        {
+            return text[..prefix.PrefixLength];
+        }
+
+        // 解析器的 \d 也能匹配其他文字的数字，自动编号仅处理 Markdown 的 ASCII 数字。
+        if (number.AsSpan().ContainsAnyExceptInRange('0', '9'))
+        {
+            return null;
+        }
+
+        // 逐位进位可保留前导零，也不受整数位宽限制。
+        var next = text.AsSpan(0, prefix.PrefixLength).ToArray();
+        for (int i = prefix.IndentLength + number.Length - 1; i >= prefix.IndentLength; i--)
+        {
+            if (next[i] != '9')
+            {
+                next[i]++;
+                return new string(next);
+            }
+
+            next[i] = '0';
+        }
+
+        return new string(next).Insert(prefix.IndentLength, "1");
+    }
+
+    /// <summary>单行 Tab 在列表符号前缩进，避免覆盖选中文字。多行和反向缩进由 AvalonEdit 处理。</summary>
+    private bool IndentListItem()
+    {
+        var area = editor.TextArea;
+        if (area.Selection.IsMultiline || area.Selection is RectangleSelection)
+        {
+            return false;
+        }
+
+        var line = editor.Document.GetLineByOffset(editor.CaretOffset);
+        if (!IsList(model.GetLineState(line.LineNumber - 1).Type)
+            || !area.ReadOnlySectionProvider.CanInsert(line.Offset))
+        {
+            return false;
+        }
+
+        editor.Document.Insert(line.Offset, editor.Options.IndentationString);
+        area.Caret.BringCaretToView();
+        return true;
+    }
+
+    private static bool IsList(LineType type)
+    {
+        return type is LineType.BulletList or LineType.OrderedList or LineType.TaskList;
     }
 
     /// <summary>

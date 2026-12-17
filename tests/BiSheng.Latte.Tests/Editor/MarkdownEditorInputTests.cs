@@ -1,7 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Interop;
 using BiSheng.Editor.Controls.MarkdownEditor;
 using BiSheng.Editor.Model;
 using BiSheng.Editor.Rendering;
@@ -66,12 +68,169 @@ public sealed class MarkdownEditorInputTests
         }
 
         Assert.False(input.TryHandleKey(Key.Enter, ModifierKeys.None));
+        Assert.False(input.TryHandleKey(Key.Tab, ModifierKeys.None));
         Assert.Equal(0, attempts);
         Assert.Equal("- [ ] 任务", editor.Text);
         editor.IsReadOnly = false;
         Assert.False(input.TryHandleKey(Key.V, ModifierKeys.Control));
         Assert.True(input.TryHandleKey(Key.V, ModifierKeys.Control));
         Assert.Equal(2, attempts);
+    }
+
+    /// <summary>续写只插入新行，保留原来的缩进、分隔空白和后续编号，撤销一步还原。</summary>
+    [StaFact]
+    public void Enter_ContinuesListsAndQuotesWithoutRenumberingFollowingItems()
+    {
+        var editor = new TextEditor();
+        var input = new MarkdownEditorInput(editor, new MarkdownDocumentModel(editor.Document), () => false);
+        foreach (var (item, next) in new[]
+        {
+            ("- 条目", "- "),
+            ("  +   内容", "  +   "),
+            ("\t* 条目", "\t* "),
+            ("  009.  内容", "  010.  "),
+            ("99.\t条目", "100.\t"),
+            ("99999999999999999999. 条目", "100000000000000000000. "),
+            ("> 文字", "> "),
+            ("  > >  文字", "  > >  "),
+            (">>文字", ">>")
+        })
+        {
+            string original = item + "\n42. 后续";
+            editor.Text = original;
+            editor.CaretOffset = item.Length;
+            Assert.True(input.TryHandleKey(Key.Enter, ModifierKeys.None));
+            Assert.Equal(item + "\n" + next + "\n42. 后续", editor.Text);
+            Assert.Equal(item.Length + 1 + next.Length, editor.CaretOffset);
+            editor.Undo();
+            Assert.Equal(original, editor.Text);
+        }
+    }
+
+    /// <summary>再按一次回车移除空项，嵌套引用仅退出最内层。</summary>
+    [StaFact]
+    public void Enter_LeavesEmptyListOrOneQuoteLevel()
+    {
+        var editor = new TextEditor();
+        var input = new MarkdownEditorInput(editor, new MarkdownDocumentModel(editor.Document), () => false);
+        foreach (var (item, remaining) in new[]
+        {
+            ("  - 内容", ""),
+            ("12. 内容", ""),
+            ("  > 内容", ""),
+            (">>内容", ">"),
+            ("  > > 内容", "  > ")
+        })
+        {
+            string original = "正文\r\n" + item;
+            editor.Text = original;
+            editor.CaretOffset = original.Length;
+            Assert.True(input.TryHandleKey(Key.Enter, ModifierKeys.None));
+            string continued = editor.Text;
+            Assert.True(input.TryHandleKey(Key.Enter, ModifierKeys.None));
+            Assert.Equal(original + "\r\n" + remaining, editor.Text);
+            Assert.Equal(editor.Document.TextLength, editor.CaretOffset);
+            editor.Undo();
+            Assert.Equal(continued, editor.Text);
+        }
+    }
+
+    /// <summary>围栏代码、行中拆分、替换选区和系统快捷键不触发 Markdown 续写。</summary>
+    [StaFact]
+    public void Editing_LeavesCodeSelectionsAndOtherShortcutsToAvalonEdit()
+    {
+        var editor = new TextEditor { Text = "~~~\n- 示例\n> 引用\n~~~\n普通段落\n- 项目" };
+        var input = new MarkdownEditorInput(editor, new MarkdownDocumentModel(editor.Document), () => false);
+        foreach (int index in new[] { 2, 3, 5 })
+        {
+            editor.CaretOffset = editor.Document.GetLineByNumber(index).EndOffset;
+            Assert.False(input.TryHandleKey(Key.Enter, ModifierKeys.None));
+            Assert.False(input.TryHandleKey(Key.Tab, ModifierKeys.None));
+        }
+
+        editor.CaretOffset = editor.Document.TextLength - 1;
+        Assert.False(input.TryHandleKey(Key.Enter, ModifierKeys.None));
+        editor.Select(editor.CaretOffset, 1);
+        Assert.False(input.TryHandleKey(Key.Enter, ModifierKeys.None));
+        editor.Select(editor.Document.TextLength, 0);
+        Assert.False(input.TryHandleKey(Key.Enter, ModifierKeys.Shift));
+        Assert.False(input.TryHandleKey(Key.Tab, ModifierKeys.Control));
+    }
+
+    /// <summary>Tab 缩进整行并保留选区，原生 Shift+Tab 能按同一配置退回。</summary>
+    [StaFact]
+    public void Tab_IndentsSingleListItemWithoutReplacingText()
+    {
+        var editor = new TextEditor();
+        editor.Options.ConvertTabsToSpaces = true;
+        editor.Options.IndentationSize = 2;
+        var input = new MarkdownEditorInput(editor, new MarkdownDocumentModel(editor.Document), () => false);
+        foreach (string item in new[] { "- 内容", "3. 内容", "* [x] 内容" })
+        {
+            editor.Text = item;
+            editor.Select(item.Length - 2, 2);
+            Assert.True(input.TryHandleKey(Key.Tab, ModifierKeys.None));
+            Assert.Equal("  " + item, editor.Text);
+            Assert.Equal("内容", editor.SelectedText);
+            Assert.False(input.TryHandleKey(Key.Tab, ModifierKeys.Shift));
+            EditingCommands.TabBackward.Execute(null, editor.TextArea);
+            Assert.Equal(item, editor.Text);
+        }
+
+        editor.Options.ConvertTabsToSpaces = false;
+        editor.Text = "- 第一项";
+        editor.CaretOffset = editor.Document.TextLength;
+        Assert.True(input.TryHandleKey(Key.Tab, ModifierKeys.None));
+        Assert.Equal("\t- 第一项", editor.Text);
+        Assert.Equal(editor.Document.TextLength, editor.CaretOffset);
+        editor.Undo();
+        Assert.Equal("- 第一项", editor.Text);
+    }
+
+    /// <summary>复用原生批量缩进，选区恰好止于下一行行首时不改动该行。</summary>
+    [StaFact]
+    public void Tab_MultilineSelectionUsesNativeIndentationAndUndo()
+    {
+        const string original = "- 第一项\n2. 第二项\n正文";
+        var editor = new TextEditor { Text = original };
+        var input = new MarkdownEditorInput(editor, new MarkdownDocumentModel(editor.Document), () => false);
+        editor.Select(0, editor.Document.GetLineByNumber(3).Offset);
+        Assert.False(input.TryHandleKey(Key.Tab, ModifierKeys.None));
+        EditingCommands.TabForward.Execute(null, editor.TextArea);
+        Assert.Equal("\t- 第一项\n\t2. 第二项\n正文", editor.Text);
+        editor.Undo();
+        Assert.Equal(original, editor.Text);
+    }
+
+    /// <summary>控件重载后连续输入时，每次按键只编辑一次，下一次按键读取更新后的行状态。</summary>
+    [StaFact]
+    public void Reload_IndentAndContinueOrderedListOncePerKey()
+    {
+        var control = new MarkdownEditorControl { Text = "正文\n9. 内容" };
+        var editor = control.TextEditor;
+        editor.ApplyTemplate();
+        control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        control.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+        control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        editor.CaretOffset = editor.Document.TextLength;
+        using var source = new HwndSource(new HwndSourceParameters(nameof(MarkdownEditorInputTests)));
+        foreach (var key in new[] { Key.Tab, Key.Enter })
+        {
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent
+            };
+            editor.TextArea.RaiseEvent(args);
+            Assert.True(args.Handled);
+        }
+
+        Assert.Equal("正文\n\t9. 内容\n\t10. ", editor.Text);
+        Assert.Equal(editor.Document.TextLength, editor.CaretOffset);
+        editor.Undo();
+        Assert.Equal("正文\n\t9. 内容", editor.Text);
+        editor.Undo();
+        Assert.Equal("正文\n9. 内容", editor.Text);
+        control.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
     }
 
     /// <summary>退格使用正文模型的围栏上下文，只删除真正的标题前缀。</summary>
