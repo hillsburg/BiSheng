@@ -36,6 +36,13 @@ public class HeadingMargin : AbstractMargin
 
     /// <summary>标签字体族：等宽字体优先，保证 H1~H6 宽度一致</summary>
     private static readonly FontFamily LabelFont = new("Consolas, Segoe UI");
+    private static readonly Typeface LabelTypeface = new(LabelFont, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+
+    // 同一视图最多使用六种标签。滚动时复用文字排版，切屏或更换主题后按需重建。
+    private readonly FormattedText?[] _labels = new FormattedText?[6];
+    private double _labelSize;
+    private double _labelDpi;
+    private Brush? _labelBrush;
 
     /// <summary>标题标记颜色，跟随主题 HeadingColor 变化</summary>
     public Brush LabelBrush { get; set; } = new SolidColorBrush(Color.FromRgb(26, 26, 26));
@@ -102,7 +109,7 @@ public class HeadingMargin : AbstractMargin
     ///   <item>遍历所有可见 VisualLine，跳过已释放的行和重复文档行</item>
     ///   <item>从文档模型读取 H1~H6 级别</item>
     ///   <item>对标题行，计算文字实际高度的垂直中心（LineTop + TextLine.Height/2）</item>
-    ///   <item>创建 FormattedText 标签，在 32px 宽度内水平居中、垂直居中对齐绘制</item>
+    ///   <item>复用对应级别的标签，在 32px 宽度内水平居中、垂直居中对齐绘制</item>
     /// </list>
     /// </summary>
     protected override void OnRender(DrawingContext drawingContext)
@@ -118,6 +125,13 @@ public class HeadingMargin : AbstractMargin
         // 标签字号 = 行高 × 0.6，确保标签视觉上略小于正文行高
         double emSize = textView.DefaultLineHeight * 0.6;
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        if (_labelSize != emSize || _labelDpi != dpi || !ReferenceEquals(_labelBrush, LabelBrush))
+        {
+            Array.Clear(_labels);
+            _labelSize = emSize;
+            _labelDpi = dpi;
+            _labelBrush = LabelBrush;
+        }
 
         int lastLineNum = -1;
         foreach (var visualLine in textView.VisualLines)
@@ -164,12 +178,11 @@ public class HeadingMargin : AbstractMargin
                 firstTextLine, VisualYPosition.LineTop) - verticalOffset;
             double lineMiddle = lineTop + firstTextLine.Height / 2;
 
-            // 创建 FormattedText：零 UI 元素分配，直接绘制文本
-            var ft = new FormattedText(
+            var ft = _labels[headingLevel - 1] ??= new FormattedText(
                 $"H{headingLevel}",
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
-                new Typeface(LabelFont, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal),
+                LabelTypeface,
                 emSize,
                 LabelBrush,
                 dpi);

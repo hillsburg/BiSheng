@@ -25,11 +25,9 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         private LineBackgroundRenderer? _backgroundRenderer;
         private ImageRenderer? _imageRenderer;
         private TaskListRenderer? _taskListRenderer;
-        private BlockElementGenerator? _blockElementGenerator;
-        private HorizontalRuleRenderer? _horizontalRuleRenderer;
-        private SyntaxCollapser? _syntaxCollapser;
         private HeadingMargin? _headingMargin;
         private MarkdownTheme _theme = MarkdownTheme.Light;
+        private bool _applyingTheme;
 
         // ===== 滚动条自动显隐 =====
         private ScrollViewer? _scrollViewer;
@@ -44,7 +42,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         public static readonly DependencyProperty ThemeProperty =
             DependencyProperty.Register(nameof(Theme), typeof(MarkdownTheme),
                 typeof(MarkdownEditorControl),
-                new PropertyMetadata(MarkdownTheme.Light, OnThemeChanged));
+                new PropertyMetadata(null, OnThemeChanged));
 
         public static readonly DependencyProperty EditorFontFamilyProperty =
             DependencyProperty.Register(nameof(EditorFontFamily), typeof(FontFamily),
@@ -85,6 +83,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
                 var textView = control.Editor.TextArea.TextView;
 
                 // 移除旧的 ImageRenderer
+                control._imageRenderer.CancelPending();
                 textView.ElementGenerators.Remove(control._imageRenderer);
 
                 // 创建新的 ImageRenderer（带解析器）
@@ -163,15 +162,24 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
 
         public TextEditor TextEditor => Editor;
 
+        /// <summary>宿主在图片同步完成后通知编辑器，仅失效对应图片的预览和可见行。</summary>
+        public void RefreshImage(string uri) => _imageRenderer?.RefreshImage(uri);
+
         public string Text
         {
             get => Editor.Text ?? string.Empty;
-            set => Editor.Text = value;
+            set
+            {
+                _imageRenderer?.CancelPending();
+                Editor.Text = value;
+            }
         }
 
         public MarkdownEditorControl()
         {
             InitializeComponent();
+            // 默认画刷属于当前调度线程，不能放在所有控件共享的属性元数据中。
+            SetCurrentValue(ThemeProperty, _theme);
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
 
@@ -197,6 +205,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         /// <summary>编辑器和文档在卸载后仍会复用，滚动条则可能随模板一起更换。</summary>
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            _imageRenderer?.CancelPending();
             _scrollFadeTimer.Stop();
             _isMouseWheel = false;
 
@@ -225,9 +234,6 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             _backgroundRenderer = new LineBackgroundRenderer(_documentModel, _theme);
             _imageRenderer = new ImageRenderer(_documentModel, _theme, ImageResolver);
             _imageRenderer.SetTextEditor(Editor);
-            _blockElementGenerator = new BlockElementGenerator(_documentModel, _theme);
-            _horizontalRuleRenderer = new HorizontalRuleRenderer(_documentModel, _theme);
-            _syntaxCollapser = new SyntaxCollapser(_documentModel);
             _taskListRenderer = new TaskListRenderer(
                 _documentModel, Editor, _theme, (ControlTemplate)Resources["TaskCheckBoxTemplate"]);
 
@@ -237,9 +243,8 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             textView.LineTransformers.Add(_lineTransformer);
             textView.BackgroundRenderers.Add(_backgroundRenderer);
             textView.ElementGenerators.Add(_imageRenderer);
-            textView.ElementGenerators.Add(_blockElementGenerator);
-            textView.ElementGenerators.Add(_horizontalRuleRenderer);
-            textView.ElementGenerators.Add(_syntaxCollapser);
+            // 块背景和分割线由背景渲染器绘制，无需再为每行运行返回空元素的生成器。
+            textView.ElementGenerators.Add(new SyntaxCollapser(_documentModel));
             textView.ElementGenerators.Add(_taskListRenderer);
 
             // 左侧标题标记 Margin（H1~H6 标签），通过 LeftMargins 添加到 TextArea 左侧边栏。
@@ -482,7 +487,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
 
         private static void OnEditorStyleChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            if (d is MarkdownEditorControl control && control.IsLoaded)
+            if (d is MarkdownEditorControl control && control.IsLoaded && !control._applyingTheme)
             {
                 control.ApplyEditorStyle();
             }
@@ -497,11 +502,8 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             Editor.TextArea.TextView.LineSpacing = LineSpacing;
 
             // 更新主题字体引用
-            if (_theme != null)
-            {
-                _theme.BaseFontFamily = EditorFontFamily;
-                _theme.BaseFontSize = EditorFontSize;
-            }
+            _theme.BaseFontFamily = EditorFontFamily;
+            _theme.BaseFontSize = EditorFontSize;
 
             Editor.TextArea.TextView.Redraw();
             if (_headingMargin != null)
@@ -725,9 +727,17 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             }
         }
 
+        /// <summary>只更新主题引用，保留已解码预览、生成器顺序和光标状态。字体变更合并为一次重绘。</summary>
         private void ApplyTheme(MarkdownTheme theme)
         {
             _theme = theme;
+            _lineTransformer?.SetTheme(theme);
+            _backgroundRenderer?.SetTheme(theme);
+            if (_imageRenderer != null)
+            {
+                _imageRenderer.Theme = theme;
+            }
+
             if (_taskListRenderer != null)
             {
                 _taskListRenderer.Theme = theme;
@@ -735,62 +745,28 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
 
             Editor.Background = theme.BackgroundColor;
             Editor.Foreground = theme.TextColor;
-
-            // 主题携带的正文字体同步到 AvalonEdit（换主题时必须刷新）
-            if (theme.BaseFontFamily != null)
-            {
-                Editor.FontFamily = theme.BaseFontFamily;
-                EditorFontFamily = theme.BaseFontFamily;
-            }
-
-            if (theme.BaseFontSize > 0)
-            {
-                Editor.FontSize = theme.BaseFontSize;
-                EditorFontSize = theme.BaseFontSize;
-            }
-
-            // 光标颜色：通过 Caret.CaretBrush 设置
-            var caretClr = (theme.CaretColor is SolidColorBrush caretScb) ? caretScb.Color : Colors.Black;
-            Editor.TextArea.Caret.CaretBrush = new SolidColorBrush(caretClr);
-
-            // AvalonEdit 内置 URL/邮箱识别使用 LinkTextForegroundBrush（默认纯蓝），
-            // 须与主题 LinkColor 同步，否则外观「链接颜色」对裸链接不生效。
+            Editor.TextArea.Caret.CaretBrush = theme.CaretColor;
             Editor.TextArea.TextView.LinkTextForegroundBrush = theme.LinkColor;
 
-            if (_documentModel != null)
+            _applyingTheme = true;
+            try
             {
-                var textView = Editor.TextArea.TextView;
+                if (theme.BaseFontFamily != null)
+                {
+                    SetCurrentValue(EditorFontFamilyProperty, theme.BaseFontFamily);
+                }
 
-                if (_lineTransformer != null)
-                    textView.LineTransformers.Remove(_lineTransformer);
-                textView.BackgroundRenderers.Remove(_backgroundRenderer!);
-                textView.ElementGenerators.Remove(_imageRenderer!);
-                textView.ElementGenerators.Remove(_blockElementGenerator!);
-                textView.ElementGenerators.Remove(_horizontalRuleRenderer!);
-
-                _lineTransformer = new MarkdownLineTransformer(_documentModel, _theme);
-                _backgroundRenderer = new LineBackgroundRenderer(_documentModel, _theme);
-                _imageRenderer = new ImageRenderer(_documentModel, _theme, ImageResolver);
-                _imageRenderer.SetTextEditor(Editor);
-                _blockElementGenerator = new BlockElementGenerator(_documentModel, _theme);
-                _horizontalRuleRenderer = new HorizontalRuleRenderer(_documentModel, _theme);
-
-                textView.LineTransformers.Add(_lineTransformer);
-                textView.BackgroundRenderers.Add(_backgroundRenderer);
-                textView.ElementGenerators.Add(_imageRenderer);
-                textView.ElementGenerators.Add(_blockElementGenerator);
-                textView.ElementGenerators.Add(_horizontalRuleRenderer);
-
-                textView.LineSpacing = LineSpacing;
-                SyncCaretToLineTransformer();
-                textView.Redraw();
+                if (theme.BaseFontSize > 0)
+                {
+                    SetCurrentValue(EditorFontSizeProperty, theme.BaseFontSize);
+                }
+            }
+            finally
+            {
+                _applyingTheme = false;
             }
 
-            if (_headingMargin != null)
-            {
-                _headingMargin.LabelBrush = theme.HeadingColor;
-                _headingMargin.InvalidateVisual();
-            }
+            ApplyEditorStyle();
         }
 
         // ===== 文件操作 =====
@@ -800,7 +776,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             if (File.Exists(filePath))
             {
                 DocumentPath = filePath;
-                Editor.Text = File.ReadAllText(filePath);
+                Text = File.ReadAllText(filePath);
             }
         }
 

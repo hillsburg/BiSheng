@@ -143,12 +143,10 @@ public partial class MainWindow
             }
         };
 
-        _imageResolver.OnImageResolved += _ =>
+        _imageResolver.OnImageResolved += uri =>
         {
-            Dispatcher.Invoke(() =>
-            {
-                NoteEditor.TextEditor.TextArea.TextView.Redraw();
-            });
+            // 后台同步不等待 UI 布局，下载完成只重绘实际引用该图片的行。
+            Dispatcher.BeginInvoke(() => NoteEditor.RefreshImage(uri), DispatcherPriority.Background);
         };
     }
 
