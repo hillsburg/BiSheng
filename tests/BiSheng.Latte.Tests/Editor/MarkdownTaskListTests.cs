@@ -81,13 +81,17 @@ public sealed class MarkdownTaskListTests
         control.Text = "![图](bisheng://img/示例)\n正文";
         var editor = control.TextEditor;
         editor.CaretOffset = 2;
-        control.ImageResolver = new OfflineResolver();
         var view = editor.TextArea.TextView;
+        var generators = view.ElementGenerators;
+        int imageIndex = generators.IndexOf(Assert.Single(generators.OfType<ImageRenderer>()));
+        control.ImageResolver = new OfflineResolver();
+        Assert.Equal(imageIndex, generators.IndexOf(Assert.Single(generators.OfType<ImageRenderer>())));
         var line = editor.Document.GetLineByNumber(1);
         Assert.Empty(view.GetOrConstructVisualLine(line).Elements.OfType<InlineObjectElement>());
         editor.CaretOffset = editor.Document.TextLength;
         Assert.Single(view.GetOrConstructVisualLine(line).Elements.OfType<InlineObjectElement>());
         control.ImageResolver = null;
+        Assert.Equal(imageIndex, generators.IndexOf(Assert.Single(generators.OfType<ImageRenderer>())));
     }
 
     /// <summary>只提供离线占位状态，避免测试产生真实下载。</summary>
