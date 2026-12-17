@@ -161,6 +161,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         {
             InitializeComponent();
             Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
 
             _scrollFadeTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle)
             {
@@ -169,13 +170,37 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             _scrollFadeTimer.Tick += OnScrollFadeTimerTick;
         }
 
+        /// <summary>控件重新加入可视树时复用编辑器，仅刷新样式和依赖模板的滚动条。</summary>
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            InitializeEditor();
+            if (_documentModel == null)
+            {
+                InitializeEditor();
+            }
+
             ApplyEditorStyle();
             SetupAutoHideScrollBar();
         }
 
+        /// <summary>编辑器和文档在卸载后仍会复用，滚动条则可能随模板一起更换。</summary>
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            _scrollFadeTimer.Stop();
+            _isMouseWheel = false;
+
+            if (_scrollViewer != null)
+            {
+                _scrollViewer.PreviewMouseWheel -= OnScrollViewerPreviewMouseWheel;
+                _scrollViewer.ScrollChanged -= OnScrollChanged;
+                _scrollViewer.MouseLeave -= OnScrollViewerMouseLeave;
+                _scrollViewer = null;
+            }
+
+            _verticalScrollBar?.BeginAnimation(UIElement.OpacityProperty, null);
+            _verticalScrollBar = null;
+        }
+
+        /// <summary>每个控件实例只注册一次文档模型、渲染组件、标题栏和编辑事件。</summary>
         private void InitializeEditor()
         {
             _documentModel = new MarkdownDocumentModel(Editor.Document);
@@ -350,13 +375,19 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
 
         // ===== 滚动条自动显隐实现 =====
 
-        /// <summary>
-        /// 初始化滚动条自动隐藏：查找 ScrollViewer 并挂钩滚动事件
-        /// </summary>
+        /// <summary>每次挂载只订阅一次模板内的滚动事件，卸载时解除订阅。</summary>
         private void SetupAutoHideScrollBar()
         {
+            if (_scrollViewer != null)
+            {
+                return;
+            }
+
             _scrollViewer = Editor.Template?.FindName("PART_ScrollViewer", Editor) as ScrollViewer;
-            if (_scrollViewer == null) return;
+            if (_scrollViewer == null)
+            {
+                return;
+            }
 
             // 初始状态：滚动条透明
             _scrollViewer.ApplyTemplate();
