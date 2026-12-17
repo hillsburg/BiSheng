@@ -74,9 +74,33 @@ public sealed class MarkdownDocumentModelTests
         Assert.Single(model.GetLineState(1).InlineMarkers);
     }
 
+    /// <summary>单行输入保留代码块上下文，只有增删改标题时才通知大纲。</summary>
+    [Fact]
+    public void SingleLineEdits_KeepFenceContextAndOnlyReportHeadingChanges()
+    {
+        var document = new TextDocument("# 旧标题\n普通行\n~~~\n代码\n~~~");
+        var model = new MarkdownDocumentModel(document);
+        int updates = 0;
+        model.HeadingsChanged += () => updates++;
+
+        document.Insert(document.GetLineByNumber(2).Offset, "**文字**");
+        document.Insert(document.GetLineByNumber(4).Offset, "# ");
+        Assert.Equal(0, updates);
+        Assert.Equal(2, model.GetLineState(3).BlockStartLine);
+        Assert.Equal(LineType.CodeBlockContent, model.GetLineState(3).Type);
+
+        document.Replace(2, 3, "新标题");
+        Assert.Equal("新标题", Assert.Single(model.Headings).Title);
+        document.Insert(document.GetLineByNumber(2).Offset, "## ");
+        document.Remove(0, 2);
+        Assert.Equal(3, updates);
+        Assert.Equal(2, Assert.Single(model.Headings).LineNumber);
+    }
+
     private static void AssertMatchesFullRebuild(MarkdownDocumentModel model, TextDocument document, int step)
     {
         var expected = new MarkdownDocumentModel(new TextDocument(document.Text));
+        Assert.Equal(expected.Headings, model.Headings);
 
         for (int i = 0; i < document.LineCount; i++)
         {

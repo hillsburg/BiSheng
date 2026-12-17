@@ -20,7 +20,7 @@ public sealed class OutlineViewModelTests
         var document = new TextDocument(
             $"  #\t标题  \r\n{start}\n# 注释\r{shorter}\n{other}\n{start}\n## 示例\n{end}\n  ## 小节\n```\n# 未闭合");
         var model = new MarkdownDocumentModel(document);
-        var headings = OutlineViewModel.ParseFlatHeadings(document.Text);
+        var headings = model.Headings.ToArray();
 
         Assert.Equal(new[] { 1, 9 }, headings.Select(h => h.LineNumber));
         Assert.Equal(new[] { "标题", "小节" }, headings.Select(h => h.Title));
@@ -189,6 +189,7 @@ public sealed class OutlineViewModelTests
     /// <summary>同步调用与编辑器宿主相同的解析及应用入口。</summary>
     private static void Refresh(OutlineViewModel outline, TextDocument document)
     {
-        outline.ApplyHeadings(document, OutlineViewModel.ParseFlatHeadings(document.Text));
+        var model = new MarkdownDocumentModel(new TextDocument(document.Text));
+        outline.ApplyHeadings(document, model.Headings);
     }
 }

@@ -1,6 +1,4 @@
-﻿using System.Threading;
-using System.Threading.Tasks;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -17,7 +15,6 @@ public partial class MainWindow
     private LatteImageResolver? _imageResolver;
     private bool _isLoadingNote;
     private DispatcherTimer? _outlineTimer;
-    private int _outlineRefreshVersion;
 
     /// <summary>初始化编辑器事件、笔记切换与图片解析</summary>
     private void InitializeEditorHost()
@@ -26,14 +23,12 @@ public partial class MainWindow
         _vm.Editor.AttachLiveTextProvider(() => NoteEditor.Text);
         NoteEditor.TextEditor.TextChanged += (_, _) =>
         {
-            // 等待去抖期间就淘汰旧快照，避免旧后台任务把大纲回退到编辑前。
-            Interlocked.Increment(ref _outlineRefreshVersion);
             if (!_isLoadingNote)
             {
                 _vm.Editor.MarkContentChanged();
-                ScheduleOutlineRefresh();
             }
         };
+        NoteEditor.HeadingsChanged += ScheduleOutlineRefresh;
 
         NoteEditor.TextEditor.GotFocus += (_, _) => _vm.Editor.SetEditorFocus(true);
         NoteEditor.TextEditor.LostFocus += (_, _) =>
@@ -232,15 +227,14 @@ public partial class MainWindow
             settings.BodySize);
     }
 
-    /// <summary>切换或关闭笔记时清空大纲，并阻止旧笔记的异步结果回写。</summary>
+    /// <summary>切换笔记时清空旧锚点，延迟回调始终读取当前文档。</summary>
     private void ResetOutline()
     {
         _outlineTimer?.Stop();
-        Interlocked.Increment(ref _outlineRefreshVersion);
         _vm.Outline.Reset();
     }
 
-    /// <summary>延迟刷新大纲（去抖；长文延长间隔）</summary>
+    /// <summary>只合并标题和行结构变化，耗时与标题数量有关，无需按全文长度延长等待。</summary>
     private void ScheduleOutlineRefresh()
     {
         if (!_vm.IsOutlinePanelVisible || _isLoadingNote)
@@ -248,29 +242,18 @@ public partial class MainWindow
             return;
         }
 
-        _outlineTimer ??= new DispatcherTimer();
-        _outlineTimer.Interval = TimeSpan.FromMilliseconds(GetOutlineDebounceMs());
-        _outlineTimer.Stop();
-        _outlineTimer.Tick -= OnOutlineTimerTick;
-        _outlineTimer.Tick += OnOutlineTimerTick;
-        _outlineTimer.Start();
-    }
-
-    private int GetOutlineDebounceMs()
-    {
-        var lineCount = NoteEditor.TextEditor.Document.LineCount;
-        return lineCount switch
+        if (_outlineTimer == null)
         {
-            > 5000 => 2000,
-            > 2000 => 1500,
-            > 800 => 1200,
-            _ => 800
-        };
+            _outlineTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _outlineTimer.Tick += OnOutlineTimerTick;
+        }
+
+        _outlineTimer.Stop();
+        _outlineTimer.Start();
     }
 
     private void OnOutlineTimerTick(object? sender, EventArgs e)
     {
-        _outlineTimer?.Stop();
         RefreshOutline();
     }
 
@@ -285,35 +268,14 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(RefreshOutline, DispatcherPriority.Background);
     }
 
-    /// <summary>从编辑器 Markdown 异步刷新大纲 ViewModel</summary>
+    /// <summary>直接消费编辑器的标题索引，省去全文复制及后台重复解析。</summary>
     private void RefreshOutline()
     {
-        if (!_vm.IsOutlinePanelVisible)
+        _outlineTimer?.Stop();
+        if (!_isLoadingNote && _vm.IsOutlinePanelVisible)
         {
-            return;
+            _vm.Outline.ApplyHeadings(NoteEditor.TextEditor.Document, NoteEditor.Headings);
         }
-
-        _ = RefreshOutlineAsync();
-    }
-
-    private async Task RefreshOutlineAsync()
-    {
-        var version = Interlocked.Increment(ref _outlineRefreshVersion);
-
-        // 后台只读取不可变文本；锚点和绑定集合留在 UI 线程上更新。
-        var document = NoteEditor.TextEditor.Document;
-        var text = document.Text;
-        var flatItems = await Task.Run(() => OutlineViewModel.ParseFlatHeadings(text))
-            .ConfigureAwait(true);
-
-        if (version != Volatile.Read(ref _outlineRefreshVersion)
-            || _isLoadingNote || !_vm.IsOutlinePanelVisible
-            || !ReferenceEquals(document, NoteEditor.TextEditor.Document))
-        {
-            return;
-        }
-
-        _vm.Outline.ApplyHeadings(document, flatItems);
     }
 
     /// <summary>双击大纲条目跳转到编辑器对应行</summary>

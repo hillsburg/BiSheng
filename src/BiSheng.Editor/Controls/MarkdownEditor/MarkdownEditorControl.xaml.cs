@@ -155,6 +155,12 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         /// </summary>
         public event Action<Guid, string>? ImagePasted;
 
+        /// <summary>按文档顺序提供标题，供宿主在 UI 线程更新大纲，无需复制正文。</summary>
+        public IEnumerable<MarkdownHeading> Headings => _documentModel?.Headings ?? Enumerable.Empty<MarkdownHeading>();
+
+        /// <summary>标题或行结构变化时通知宿主，普通正文输入不会触发。</summary>
+        public event Action? HeadingsChanged;
+
         public TextEditor TextEditor => Editor;
 
         public string Text
@@ -257,6 +263,8 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
                 handledEventsToo: true);
             Editor.TextArea.MouseLeave += OnTextAreaMouseLeave;
             _documentModel.LineTypesChanged += OnLineTypesChanged;
+            _documentModel.HeadingsChanged += () => HeadingsChanged?.Invoke();
+            HeadingsChanged?.Invoke();
             SyncCaretToLineTransformer();
         }
 

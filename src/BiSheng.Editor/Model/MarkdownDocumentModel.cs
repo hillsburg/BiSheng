@@ -4,13 +4,16 @@ using ICSharpCode.AvalonEdit.Document;
 
 namespace BiSheng.Editor.Model
 {
+    /// <summary>非空标题的不可变快照。行号从 1 开始，与 AvalonEdit 的文档行一致。</summary>
+    public readonly record struct MarkdownHeading(int LineNumber, int Level, string Title, int Indent);
+
     /// <summary>
     /// 文档模型：维护每一行的状态信息
     ///
     /// 增量更新策略（避免长笔记每次按键整篇跑正则）：
     /// - 每行的正则分析结果只取决于该行文本，编辑后只重新分析被改动的行；
     /// - 代码块配对是全局的（一个 ``` 会改变其后所有行的类型），但只依赖缓存的栅栏标记，
-    ///   每次变更做一遍不跑正则的线性扫描即可，成本远低于整篇重新分析；
+    ///   仅在行结构或围栏可能变化时重新配对，普通单行编辑保留原有块上下文；
     /// - 扫描时发现编辑区之外的行类型变化（如新增/删除栅栏），通过 <see cref="LineTypesChanged"/>
     ///   通知视图重绘这些行——AvalonEdit 自身只会重绘被编辑的行。
     /// </summary>
@@ -20,6 +23,15 @@ namespace BiSheng.Editor.Model
 
         /// <summary>按 0-based 行号索引的行状态，始终与文档行数一致</summary>
         private readonly List<LineState> _lines = new();
+
+        // 键使用模型的零基行号，正文编辑不会触发标题的重新解析。
+        private readonly SortedDictionary<int, MarkdownHeading> _headings = new();
+
+        /// <summary>仅在文档所属线程枚举，按实际行号排列，排除代码块和空标题。</summary>
+        public IEnumerable<MarkdownHeading> Headings => _headings.Values;
+
+        /// <summary>标题变化或行结构重排后通知宿主刷新大纲。</summary>
+        public event Action? HeadingsChanged;
 
         public MarkdownDocumentModel(TextDocument document)
         {
@@ -75,18 +87,27 @@ namespace BiSheng.Editor.Model
             // 全量重建时视图本身会整体刷新，无需上报类型变化
             ResolveBlocks(editedFirst: 0, editedLast: lineCount - 1);
             DocumentModelUpdated?.Invoke();
+            HeadingsChanged?.Invoke();
         }
 
+        /// <summary>普通行原位更新，结构变化才重新配对围栏并通知受影响的其他行。</summary>
         private void OnDocumentChanged(object? sender, DocumentChangeEventArgs e)
         {
-            if (!TryApplyIncremental(e, out int editedFirst, out int editedLast))
+            if (!TryApplyIncremental(e, out int editedFirst, out int editedLast, out bool singleLine))
             {
                 RebuildAll();
                 return;
             }
 
+            if (singleLine)
+            {
+                DocumentModelUpdated?.Invoke();
+                return;
+            }
+
             var (changedFirst, changedLast) = ResolveBlocks(editedFirst, editedLast);
             DocumentModelUpdated?.Invoke();
+            HeadingsChanged?.Invoke();
 
             if (changedFirst >= 0)
             {
@@ -100,8 +121,10 @@ namespace BiSheng.Editor.Model
         /// 新受影响行数 − 旧受影响行数 = 新总行数 − 旧总行数。
         /// 推算结果与实际行数对不上时返回 false，由调用方回退全量重建。
         /// </summary>
-        private bool TryApplyIncremental(DocumentChangeEventArgs e, out int editedFirst, out int editedLast)
+        private bool TryApplyIncremental(DocumentChangeEventArgs e, out int editedFirst, out int editedLast,
+            out bool singleLine)
         {
+            singleLine = false;
             editedFirst = editedLast = -1;
             int oldTotal = _lines.Count;
             int newTotal = _document.LineCount;
@@ -121,6 +144,22 @@ namespace BiSheng.Editor.Model
                 return false;
             }
 
+            // 行数不变且只编辑一行时直接替换，避免移动整段尾部。围栏变化仍须重新配对。
+            if (newAffected == 1 && oldAffected == 1)
+            {
+                var previous = _lines[first];
+                var current = CreateLineState(first);
+                _lines[first] = current;
+                editedFirst = editedLast = first;
+                if (!previous.Fence.IsPresent && !current.Fence.IsPresent)
+                {
+                    UpdateSingleLine(previous, current);
+                    singleLine = true;
+                }
+
+                return true;
+            }
+
             var replacement = new List<LineState>(newAffected);
             for (int i = first; i <= last; i++)
             {
@@ -138,6 +177,44 @@ namespace BiSheng.Editor.Model
             editedFirst = first;
             editedLast = last;
             return true;
+        }
+
+        /// <summary>没有触及围栏的单行编辑不会影响其他行，代码块内部继续跳过行内解析。</summary>
+        private void UpdateSingleLine(LineState previous, LineState current)
+        {
+            if (previous.Type == LineType.CodeBlockContent)
+            {
+                current.Type = LineType.CodeBlockContent;
+                current.BlockStartLine = previous.BlockStartLine;
+                return;
+            }
+
+            ApplyNormalLine(current);
+            if (previous.Type is >= LineType.Heading1 and <= LineType.Heading6
+                || current.Type is >= LineType.Heading1 and <= LineType.Heading6)
+            {
+                _headings.Remove(current.LineNumber);
+                IndexHeading(current);
+                HeadingsChanged?.Invoke();
+            }
+        }
+
+        /// <summary>从已判定的标题行提取大纲文本，空标题仍允许在正文中继续输入。</summary>
+        private void IndexHeading(LineState state)
+        {
+            if (state.Type is < LineType.Heading1 or > LineType.Heading6)
+            {
+                return;
+            }
+
+            var text = state.RawText.AsSpan();
+            int level = LineMarkdownAnalyzer.GetHeadingLevel(text, out int prefix);
+            var title = text[prefix..].TrimEnd();
+            if (!title.IsEmpty)
+            {
+                _headings[state.LineNumber] = new MarkdownHeading(
+                    state.LineNumber + 1, level, title.ToString(), text.Length - text.TrimStart().Length);
+            }
         }
 
         /// <summary>为指定行建立状态：只做栅栏判断，正则分析延后到确认不在代码块内时</summary>
@@ -163,6 +240,7 @@ namespace BiSheng.Editor.Model
             int changedLast = -1;
             CodeFence open = default;
             int codeBlockStart = -1;
+            _headings.Clear();
 
             for (int i = 0; i < _lines.Count; i++)
             {
@@ -197,9 +275,8 @@ namespace BiSheng.Editor.Model
                 }
                 else
                 {
-                    EnsureAnalyzed(state);
-                    state.Type = state.AnalyzedType;
-                    state.InlineMarkers = state.AnalyzedMarkers!;
+                    ApplyNormalLine(state);
+                    IndexHeading(state);
                 }
 
                 bool outsideEdit = i < editedFirst || i > editedLast;
@@ -218,16 +295,17 @@ namespace BiSheng.Editor.Model
         }
 
         /// <summary>按普通行做一次正则分析并缓存（行文本不变就不再重复分析）</summary>
-        private static void EnsureAnalyzed(LineState state)
+        private static void ApplyNormalLine(LineState state)
         {
-            if (state.IsAnalyzed)
+            if (!state.IsAnalyzed)
             {
-                return;
+                state.AnalyzedType = LineMarkdownAnalyzer.AnalyzeLineType(state.RawText);
+                state.AnalyzedMarkers = LineMarkdownAnalyzer.AnalyzeInlineElements(state.RawText);
+                state.IsAnalyzed = true;
             }
 
-            state.AnalyzedType = LineMarkdownAnalyzer.AnalyzeLineType(state.RawText);
-            state.AnalyzedMarkers = LineMarkdownAnalyzer.AnalyzeInlineElements(state.RawText);
-            state.IsAnalyzed = true;
+            state.Type = state.AnalyzedType;
+            state.InlineMarkers = state.AnalyzedMarkers!;
         }
 
         /// <summary>代码块内的行不应用行内样式；复用已有空列表，避免每次扫描都分配</summary>
