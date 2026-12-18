@@ -21,6 +21,7 @@ internal sealed class MarkdownEditorRendering
     private readonly LineBackgroundRenderer _backgroundRenderer;
     private readonly TaskListRenderer _taskListRenderer;
     private readonly HeadingMargin _headingMargin;
+    private readonly SyntaxCollapser _syntaxCollapser;
     private ImageRenderer _imageRenderer;
     // 文档行对象会随前方的编辑移动，直接记录行号会重绘错误的行。
     private DocumentLine? _lastCaretLine;
@@ -40,13 +41,14 @@ internal sealed class MarkdownEditorRendering
         _imageRenderer.SetTextEditor(editor);
         _taskListRenderer = new TaskListRenderer(Model, editor, theme, taskTemplate);
         _headingMargin = new HeadingMargin(Model) { LabelBrush = theme.HeadingColor };
+        _syntaxCollapser = new SyntaxCollapser(Model) { QuoteBorderColor = theme.QuoteBorderColor };
 
         var area = editor.TextArea;
         var view = area.TextView;
         view.LineTransformers.Add(_lineTransformer);
         view.BackgroundRenderers.Add(_backgroundRenderer);
         view.ElementGenerators.Add(_imageRenderer);
-        view.ElementGenerators.Add(new SyntaxCollapser(Model));
+        view.ElementGenerators.Add(_syntaxCollapser);
         view.ElementGenerators.Add(_taskListRenderer);
         area.LeftMargins.Add(_headingMargin);
 
@@ -63,7 +65,9 @@ internal sealed class MarkdownEditorRendering
             handledEventsToo: true);
         area.MouseLeave += OnTextAreaMouseLeave;
         Model.LineTypesChanged += OnLineTypesChanged;
-        SyncCaretToLineTransformer();
+        // 模型已先订阅 Changed，这里读取的是重新配对后的围栏。
+        editor.Document.Changed += OnCodeEdited;
+        SyncCaretLine();
     }
 
     /// <summary>更新配色时保留预览缓存和当前选区，统一由控件在应用字体后重绘。</summary>
@@ -74,6 +78,7 @@ internal sealed class MarkdownEditorRendering
         _imageRenderer.Theme = theme;
         _taskListRenderer.Theme = theme;
         _headingMargin.LabelBrush = theme.HeadingColor;
+        _syntaxCollapser.QuoteBorderColor = theme.QuoteBorderColor;
     }
 
     /// <summary>解析器更换后丢弃旧来源的图片缓存，原位替换生成器以保留语法处理顺序。</summary>
@@ -86,7 +91,7 @@ internal sealed class MarkdownEditorRendering
         int index = view.ElementGenerators.IndexOf(_imageRenderer);
         view.ElementGenerators[index] = replacement;
         _imageRenderer = replacement;
-        SyncCaretToLineTransformer();
+        SyncCaretLine();
         view.Redraw();
     }
 
@@ -114,7 +119,7 @@ internal sealed class MarkdownEditorRendering
     {
         if (!_isTextAreaLeftButtonGesture)
         {
-            SyncCaretToLineTransformer(redrawIfLineChanged: true);
+            SyncCaretLine(redrawIfLineChanged: true);
         }
     }
 
@@ -155,24 +160,28 @@ internal sealed class MarkdownEditorRendering
         }
 
         _isTextAreaLeftButtonGesture = false;
-        SyncCaretToLineTransformer(redrawIfLineChanged: true);
+        SyncCaretLine(redrawIfLineChanged: true);
     }
 
     /// <summary>
-    /// 把光标行列写入 Transformer；跨行时只重绘离开行与进入行——
-    /// 行内标记显隐只取决于「是否为光标行」，其余行渲染结果不受影响
+    /// 将光标位置同步给正文、图片、背景和标题栏。跨行时只重绘离开行与进入行。
     /// </summary>
-    private void SyncCaretToLineTransformer(bool redrawIfLineChanged = false)
+    private void SyncCaretLine(bool redrawIfLineChanged = false)
     {
         var document = _editor.Document;
         int caretOffset = _editor.CaretOffset;
         var clamped = Math.Min(caretOffset, Math.Max(0, document.TextLength));
         var caretLine = document.GetLineByOffset(clamped);
 
-        _lineTransformer.SetCaretPosition(caretLine.LineNumber - 1, caretOffset);
+        // 所有前缀与装饰共用同一行号，避免源码和预览标记同时出现。
+        int index = caretLine.LineNumber - 1;
+        _lineTransformer.SetCaretPosition(index, caretOffset);
+        _syntaxCollapser.CurrentLine = index;
+        _backgroundRenderer.SetCurrentLine(index);
+        _headingMargin.CurrentLine = index;
 
         // 光标行的图片退回源码，才能编辑 () 中的地址；下面的跨行重绘会让图片在离开后恢复
-        _imageRenderer.SetCurrentLine(caretLine.LineNumber - 1);
+        _imageRenderer.SetCurrentLine(index);
 
         var previousLine = _lastCaretLine;
         _lastCaretLine = caretLine;
@@ -191,12 +200,53 @@ internal sealed class MarkdownEditorRendering
         textView.Redraw(caretLine);
     }
 
+    /// <summary>语言或多行注释改变时，后续行的 Markdown 类型可能不变，仍需刷新代码颜色。</summary>
+    private void OnCodeEdited(object? sender, DocumentChangeEventArgs e)
+    {
+        var document = _editor.Document;
+        int last = document.GetLineByOffset(e.Offset + e.InsertionLength).LineNumber - 1;
+        var state = Model.GetLineState(last);
+        if (state.Type == LineType.CodeBlockContent)
+        {
+            state = Model.GetLineState(state.BlockStartLine);
+        }
+        else if (state.Type != LineType.CodeBlock || state.BlockStartLine >= 0)
+        {
+            return;
+        }
+
+        int first = document.GetLineByOffset(e.Offset).LineNumber - 1;
+        bool singleLine = first == last && first > state.LineNumber
+            && e.RemovedText.IndexOfAny(['\r', '\n'], 0, e.RemovalLength) < 0;
+        bool refresh = _lineTransformer.CodeHighlighter.Invalidate(document, state, first, singleLine);
+        int end = state.BlockEndLine < 0 ? document.LineCount - 1 : state.BlockEndLine - 1;
+        if (refresh && last < end)
+        {
+            ScheduleRedraw(last + 1, end);
+        }
+    }
+
+    /// <summary>围栏重新配对会使原来属于其他块的代码行继承不同的词法状态。</summary>
+    private void OnLineTypesChanged(int firstLine, int lastLine)
+    {
+        _lineTransformer.CodeHighlighter.Clear();
+        // 原开始围栏被吸收到前一个代码块后，后面未改变行类型的内容也要切换语言。
+        var tail = Model.GetLineState(lastLine);
+        if (tail.Type == LineType.CodeBlockContent)
+        {
+            var opening = Model.GetLineState(tail.BlockStartLine);
+            lastLine = opening.BlockEndLine < 0 ? _editor.Document.LineCount - 1 : opening.BlockEndLine - 1;
+        }
+
+        ScheduleRedraw(firstLine, lastLine);
+    }
+
     /// <summary>
     /// 编辑区之外的行类型变化（新增或删除代码围栏会改变其后所有行）：
     /// AvalonEdit 只重绘被编辑的行，这里补上其余受影响的行。
     /// 延后到 Normal 优先级执行，避免在文档变更事件中改动视图状态，且仍早于下一帧渲染
     /// </summary>
-    private void OnLineTypesChanged(int firstLine, int lastLine)
+    private void ScheduleRedraw(int firstLine, int lastLine)
     {
         _editor.Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
         {

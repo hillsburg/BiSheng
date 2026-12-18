@@ -4,7 +4,6 @@ using System.Windows.Media;
 using BiSheng.Editor.Controls.MarkdownEditor.Themes;
 using BiSheng.Editor.Model;
 using BiSheng.Editor.Parsing;
-using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
 
 namespace BiSheng.Editor.Rendering
@@ -74,29 +73,23 @@ namespace BiSheng.Editor.Rendering
                 var rect = new Rect(0, lineTop - textView.ScrollOffset.Y,
                     textView.ActualWidth, lineBottom - lineTop);
 
+                bool showSource = lineIndex == _currentLineNumber;
                 switch (state.Type)
                 {
                     case LineType.CodeBlock:
                     case LineType.CodeBlockContent:
                         DrawCodeBlockBackground(drawingContext, rect, state);
                         break;
-
                     case LineType.BlockQuote:
-                        DrawQuoteBackground(drawingContext, rect, lineTop, lineBottom, textView);
+                        // 引用竖线由前缀占位元素绘制，背景不遮挡标记和源码。
+                        drawingContext.DrawRectangle(_theme.QuoteBackground, null, rect);
                         break;
-
-                    case LineType.HorizontalRule:
+                    case LineType.HorizontalRule when !showSource:
                         DrawHorizontalRule(drawingContext, rect);
                         break;
-
-                    case LineType.BulletList:
-                        DrawBulletMarker(drawingContext, visualLine, firstLine,
-                            textView, lineTop);
-                        break;
-
-                    case LineType.OrderedList:
-                        DrawOrderedMarker(drawingContext, visualLine, firstLine,
-                            textView, lineTop, state.RawText);
+                    case LineType.BulletList when !showSource:
+                    case LineType.OrderedList when !showSource:
+                        DrawListMarker(drawingContext, visualLine, textView, state.RawText);
                         break;
                 }
             }
@@ -110,7 +103,7 @@ namespace BiSheng.Editor.Rendering
             var pen = new Pen(_theme.CodeBlockBorder, 1);
             if (state.Type == LineType.CodeBlock)
             {
-                if (state.BlockEndLine < 0)
+                if (state.BlockStartLine < 0)
                 {
                     dc.DrawLine(pen, rect.TopLeft, rect.TopRight);
                 }
@@ -119,19 +112,6 @@ namespace BiSheng.Editor.Rendering
                     dc.DrawLine(pen, rect.BottomLeft, rect.BottomRight);
                 }
             }
-        }
-
-        private void DrawQuoteBackground(DrawingContext dc, Rect rect,
-            double lineTop, double lineBottom, TextView textView)
-        {
-            var leftBorderPen = new Pen(_theme.QuoteBorderColor, 3);
-            double x = 16;
-            dc.DrawLine(leftBorderPen,
-                new Point(x, lineTop - textView.ScrollOffset.Y),
-                new Point(x, lineBottom - textView.ScrollOffset.Y));
-
-            var bgRect = new Rect(0, rect.Top, textView.ActualWidth, rect.Height);
-            dc.DrawRectangle(_theme.QuoteBackground, null, bgRect);
         }
 
         private void DrawHorizontalRule(DrawingContext dc, Rect rect)
@@ -143,109 +123,45 @@ namespace BiSheng.Editor.Rendering
                 new Point(rect.Width - 20, y));
         }
 
-        /// <summary>
-        /// 在列表前缀占位内绘制 Bullet（•）。
-        /// 多行折行时标记对齐首行；水平方向限制在前缀/缩进可用区内。
-        /// </summary>
-        private void DrawBulletMarker(DrawingContext dc, VisualLine visualLine,
-            DocumentLine docLine, TextView textView,
-            double lineTop)
+        /// <summary>在标记自身的占位内右对齐，使用首行真实基线并将文档坐标换算到视口。</summary>
+        private void DrawListMarker(DrawingContext dc, VisualLine visualLine, TextView textView, string text)
         {
-            var text = textView.Document.GetText(docLine.Offset, docLine.Length);
-            if (!LineMarkdownAnalyzer.TryGetListPrefixInfo(text, out var info) || info.IsOrdered)
+            if (!LineMarkdownAnalyzer.TryGetListPrefixInfo(text, out var info))
             {
                 return;
             }
 
-            DrawListMarker(
-                dc,
-                visualLine,
-                textView,
-                lineTop,
-                info,
-                markerText: "•",
-                fontWeight: FontWeights.Bold,
-                preferredFontSize: _theme.BaseFontSize * BulletFontScale);
-        }
-
-        /// <summary>
-        /// 绘制有序列表序号；前缀长度与分析器一致（含尾随空白）。
-        /// </summary>
-        private void DrawOrderedMarker(DrawingContext dc, VisualLine visualLine,
-            DocumentLine docLine, TextView textView,
-            double lineTop, string rawText)
-        {
-            if (!LineMarkdownAnalyzer.TryGetListPrefixInfo(rawText, out var info)
-                || !info.IsOrdered
-                || string.IsNullOrEmpty(info.OrderedNumber))
+            var first = visualLine.TextLines[0];
+            int start = visualLine.GetVisualColumn(info.IndentLength);
+            int end = visualLine.GetVisualColumn(info.PrefixLength);
+            // 极窄窗口中缩进或分隔空白可能已折到下一行，不能用下一行列号查询首行。
+            if (start >= first.Length)
             {
                 return;
             }
 
-            DrawListMarker(
-                dc,
-                visualLine,
-                textView,
-                lineTop,
-                info,
-                markerText: $"{info.OrderedNumber}.",
-                fontWeight: FontWeights.Normal,
-                preferredFontSize: _theme.BaseFontSize);
-        }
-
-        /// <summary>按统一前缀信息绘制列表标记</summary>
-        private void DrawListMarker(
-            DrawingContext dc,
-            VisualLine visualLine,
-            TextView textView,
-            double lineTop,
-            ListPrefixInfo info,
-            string markerText,
-            FontWeight fontWeight,
-            double preferredFontSize)
-        {
-            var firstTextLine = visualLine.TextLines[0];
-            double yTop = lineTop - textView.ScrollOffset.Y;
-            double pixelsPerDip = VisualTreeHelper.GetDpi(textView).PixelsPerDip;
-
-            if (!TryGetPrefixVisualColumns(
-                    visualLine,
-                    info.IndentLength,
-                    info.PrefixLength,
-                    out var markerStartColumn,
-                    out var prefixEndColumn))
+            double left = visualLine.GetTextLineVisualXPosition(first, start);
+            double right = visualLine.GetTextLineVisualXPosition(first, Math.Min(end, first.Length));
+            double width = right - left;
+            if (width <= 0)
             {
                 return;
             }
 
-            // 左缘可用到行首（含缩进），槽不够宽时可略侵入缩进区
-            double lineStartX = visualLine.GetTextLineVisualXPosition(firstTextLine, 0);
-            double markerSlotStartX = visualLine.GetTextLineVisualXPosition(
-                firstTextLine, markerStartColumn);
-            double contentX = visualLine.GetTextLineVisualXPosition(
-                firstTextLine, prefixEndColumn);
-
-            var typeface = new Typeface(
-                _theme.BaseFontFamily,
-                FontStyles.Normal,
-                fontWeight,
-                FontStretches.Normal);
-
-            var ft = CreateFittedMarkerText(
-                markerText,
+            double gap = Math.Min(ListMarkerContentGap, width * 0.25);
+            var typeface = new Typeface(_theme.BaseFontFamily, FontStyles.Normal,
+                info.IsOrdered ? FontWeights.Normal : FontWeights.Bold, FontStretches.Normal);
+            var marker = CreateFittedMarkerText(
+                info.IsOrdered ? $"{info.OrderedNumber}." : "•",
                 typeface,
-                preferredFontSize,
-                contentX - ListMarkerContentGap - lineStartX,
-                pixelsPerDip);
+                info.IsOrdered ? _theme.BaseFontSize : _theme.BaseFontSize * BulletFontScale,
+                width - gap,
+                VisualTreeHelper.GetDpi(textView).PixelsPerDip);
 
-            double markerX = PlaceMarkerX(
-                lineStartX,
-                markerSlotStartX,
-                contentX,
-                ft.WidthIncludingTrailingWhitespace);
-            double markerY = AlignMarkerToFirstLineBaseline(
-                yTop, firstTextLine.Baseline, ft.Baseline);
-            dc.DrawText(ft, new Point(markerX, markerY));
+            double x = Math.Max(left, right - gap - marker.WidthIncludingTrailingWhitespace);
+            double baseline = visualLine.GetTextLineVisualYPosition(first, VisualYPosition.Baseline);
+            dc.DrawText(marker, new Point(x - textView.ScrollOffset.X,
+                baseline - marker.Baseline - textView.ScrollOffset.Y));
         }
 
         /// <summary>
@@ -258,25 +174,15 @@ namespace BiSheng.Editor.Rendering
             double maxWidth,
             double pixelsPerDip)
         {
-            double fontSize = preferredFontSize;
-            FormattedText ft = CreateMarkerText(markerText, typeface, fontSize, pixelsPerDip);
-
-            if (maxWidth <= 1)
+            var marker = CreateMarkerText(markerText, typeface, preferredFontSize, pixelsPerDip);
+            if (marker.WidthIncludingTrailingWhitespace <= maxWidth)
             {
-                return ft;
+                return marker;
             }
 
-            // 多位数序号等可能宽于前缀槽，缩到能放入 [行首, 正文 - gap]
-            int guard = 0;
-            while (ft.WidthIncludingTrailingWhitespace > maxWidth
-                   && fontSize > preferredFontSize * 0.55
-                   && guard++ < 8)
-            {
-                fontSize *= 0.85;
-                ft = CreateMarkerText(markerText, typeface, fontSize, pixelsPerDip);
-            }
-
-            return ft;
+            // 按实测宽度一次缩放，避免缩进不同的相同编号反复试排或字号不一致。
+            double scale = maxWidth / marker.WidthIncludingTrailingWhitespace;
+            return CreateMarkerText(markerText, typeface, preferredFontSize * scale, pixelsPerDip);
         }
 
         /// <summary>创建标记用 FormattedText</summary>
@@ -296,72 +202,5 @@ namespace BiSheng.Editor.Rendering
                 pixelsPerDip);
         }
 
-        /// <summary>将文档列偏移转换为 VisualLine 可视列（含边界保护）</summary>
-        private static bool TryGetPrefixVisualColumns(
-            VisualLine visualLine,
-            int markerStartOffset,
-            int prefixEndOffset,
-            out int markerStartColumn,
-            out int prefixEndColumn)
-        {
-            markerStartColumn = 0;
-            prefixEndColumn = 0;
-
-            int startRel = Math.Min(markerStartOffset, visualLine.VisualLength);
-            int endRel = Math.Min(prefixEndOffset, visualLine.VisualLength);
-            if (endRel <= 0 || endRel < startRel)
-            {
-                return false;
-            }
-
-            try
-            {
-                markerStartColumn = visualLine.GetVisualColumn(startRel);
-                prefixEndColumn = visualLine.GetVisualColumn(endRel);
-                return true;
-            }
-            catch (ArgumentOutOfRangeException)
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// 在可用区内右对齐标记：优先落在标记槽内；过宽时可侵入前导缩进，但不越过正文左缘。
-        /// </summary>
-        private static double PlaceMarkerX(
-            double lineStartX,
-            double markerSlotStartX,
-            double contentX,
-            double markerWidth)
-        {
-            double rightLimit = contentX - ListMarkerContentGap;
-            double x = rightLimit - markerWidth;
-
-            // 优先不侵入标记槽左侧
-            if (x >= markerSlotStartX)
-            {
-                return x;
-            }
-
-            // 槽不够宽：允许进入前导缩进，但仍不早于行首
-            if (x >= lineStartX)
-            {
-                return x;
-            }
-
-            return lineStartX;
-        }
-
-        /// <summary>
-        /// 按首行文字基线对齐标记，避免用行高居中导致上下被裁切
-        /// </summary>
-        private static double AlignMarkerToFirstLineBaseline(
-            double firstLineTopViewport,
-            double firstLineBaseline,
-            double markerBaseline)
-        {
-            return firstLineTopViewport + firstLineBaseline - markerBaseline;
-        }
     }
 }

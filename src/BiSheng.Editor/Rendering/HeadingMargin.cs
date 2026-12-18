@@ -49,6 +49,9 @@ public class HeadingMargin : AbstractMargin
 
     private readonly MarkdownDocumentModel _model;
 
+    /// <summary>当前行直接显示井号，左侧无需再标注标题级别。</summary>
+    internal int CurrentLine { get; set; } = -1;
+
     /// <summary>与正文共享模型，避免滚动时重复解析，也避免将代码注释绘制为标题。</summary>
     public HeadingMargin(MarkdownDocumentModel model)
     {
@@ -167,7 +170,7 @@ public class HeadingMargin : AbstractMargin
                 _ => 0
             };
 
-            if (headingLevel == 0)
+            if (headingLevel == 0 || lineNum - 1 == CurrentLine)
             {
                 continue;
             }
