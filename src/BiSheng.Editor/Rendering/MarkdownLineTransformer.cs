@@ -67,7 +67,7 @@ namespace BiSheng.Editor.Rendering
 
             var state = _documentModel.GetLineState(lineIndex);
             var text = state.RawText;
-            if (text.Length == 0)
+            if (text.Length == 0 || CurrentContext.VisualLine.Elements.FirstOrDefault() is TableRowElement)
             {
                 return;
             }

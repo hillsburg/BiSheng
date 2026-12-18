@@ -22,6 +22,7 @@ internal sealed class MarkdownEditorRendering
     private readonly TaskListRenderer _taskListRenderer;
     private readonly HeadingMargin _headingMargin;
     private readonly SyntaxCollapser _syntaxCollapser;
+    private readonly MarkdownTableRenderer _tableRenderer;
     private ImageRenderer _imageRenderer;
     // 文档行对象会随前方的编辑移动，直接记录行号会重绘错误的行。
     private DocumentLine? _lastCaretLine;
@@ -42,11 +43,15 @@ internal sealed class MarkdownEditorRendering
         _taskListRenderer = new TaskListRenderer(Model, editor, theme, taskTemplate);
         _headingMargin = new HeadingMargin(Model) { LabelBrush = theme.HeadingColor };
         _syntaxCollapser = new SyntaxCollapser(Model) { QuoteBorderColor = theme.QuoteBorderColor };
+        _tableRenderer = new MarkdownTableRenderer(Model, editor, theme);
 
         var area = editor.TextArea;
         var view = area.TextView;
         view.LineTransformers.Add(_lineTransformer);
         view.BackgroundRenderers.Add(_backgroundRenderer);
+        // 链接整体优先于 AvalonEdit 对裸网址的匹配，避免标签和地址指向不同目标。
+        view.ElementGenerators.Insert(0, new MarkdownLinkRenderer(Model));
+        view.ElementGenerators.Insert(0, _tableRenderer);
         view.ElementGenerators.Add(_imageRenderer);
         view.ElementGenerators.Add(_syntaxCollapser);
         view.ElementGenerators.Add(_taskListRenderer);
@@ -66,7 +71,7 @@ internal sealed class MarkdownEditorRendering
         area.MouseLeave += OnTextAreaMouseLeave;
         Model.LineTypesChanged += OnLineTypesChanged;
         // 模型已先订阅 Changed，这里读取的是重新配对后的围栏。
-        editor.Document.Changed += OnCodeEdited;
+        editor.Document.Changed += OnDocumentChanged;
         SyncCaretLine();
     }
 
@@ -79,6 +84,7 @@ internal sealed class MarkdownEditorRendering
         _taskListRenderer.Theme = theme;
         _headingMargin.LabelBrush = theme.HeadingColor;
         _syntaxCollapser.QuoteBorderColor = theme.QuoteBorderColor;
+        _tableRenderer.Theme = theme;
     }
 
     /// <summary>解析器更换后丢弃旧来源的图片缓存，原位替换生成器以保留语法处理顺序。</summary>
@@ -177,6 +183,7 @@ internal sealed class MarkdownEditorRendering
         int index = caretLine.LineNumber - 1;
         _lineTransformer.SetCaretPosition(index, caretOffset);
         _syntaxCollapser.CurrentLine = index;
+        _tableRenderer.CurrentLine = index;
         _backgroundRenderer.SetCurrentLine(index);
         _headingMargin.CurrentLine = index;
 
@@ -200,9 +207,10 @@ internal sealed class MarkdownEditorRendering
         textView.Redraw(caretLine);
     }
 
-    /// <summary>语言或多行注释改变时，后续行的 Markdown 类型可能不变，仍需刷新代码颜色。</summary>
-    private void OnCodeEdited(object? sender, DocumentChangeEventArgs e)
+    /// <summary>表格对齐、语言或多行注释改变时，后续行的 Markdown 类型可能不变，仍需刷新。</summary>
+    private void OnDocumentChanged(object? sender, DocumentChangeEventArgs e)
     {
+        _tableRenderer.Invalidate(e, ScheduleRedraw);
         var document = _editor.Document;
         int last = document.GetLineByOffset(e.Offset + e.InsertionLength).LineNumber - 1;
         var state = Model.GetLineState(last);
