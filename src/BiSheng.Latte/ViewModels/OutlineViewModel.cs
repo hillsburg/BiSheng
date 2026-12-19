@@ -11,6 +11,7 @@ public class OutlineViewModel
 {
     private TextDocument? _document;
     private Dictionary<OutlineItem, OutlineItem?> _parents = new();
+    private readonly List<OutlineItem> _ordered = new();
 
     /// <summary>大纲树根节点</summary>
     public ObservableCollection<OutlineItem> Items { get; } = new();
@@ -20,6 +21,7 @@ public class OutlineViewModel
     {
         _document = null;
         _parents.Clear();
+        _ordered.Clear();
         if (Items.Count > 0)
         {
             Items.Clear();
@@ -35,7 +37,14 @@ public class OutlineViewModel
             _document = document;
         }
 
+        // 编辑器提供可索引的有序标题。其他枚举来源仍走单次遍历，避免重复消费。
+        if (flatItems is IList<MarkdownHeading> headings && TryUpdateTitles(headings))
+        {
+            return;
+        }
+
         var existing = GetItemsByLine(document);
+        _ordered.Clear();
         var roots = new List<OutlineItem>();
         var parents = new Dictionary<OutlineItem, OutlineItem?>();
         var children = new Dictionary<OutlineItem, List<OutlineItem>>();
@@ -75,10 +84,38 @@ public class OutlineViewModel
             }
 
             parents.Add(item, parent);
+            _ordered.Add(item);
             stack.Push(item);
         }
 
         ApplyTree(roots, parents, children);
+    }
+
+    /// <summary>标题改名或正文增删行时，先核对全部锚点和层级，再原位更新文字，避免重建父子映射。</summary>
+    private bool TryUpdateTitles(IList<MarkdownHeading> headings)
+    {
+        if (_ordered.Count != headings.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _ordered.Count; i++)
+        {
+            var item = _ordered[i];
+            var heading = headings[i];
+            // 数量相同也可能是删掉一个标题并在别处新增，不能把旧选中状态交给新节点。
+            if (item.Level != heading.Level || item.Anchor.IsDeleted || item.Anchor.Line != heading.LineNumber)
+            {
+                return false;
+            }
+        }
+
+        for (int i = 0; i < _ordered.Count; i++)
+        {
+            _ordered[i].Title = headings[i].Title;
+        }
+
+        return true;
     }
 
     /// <summary>根据实时锚点定位标题，等待大纲刷新期间也能跳到文档中的正确位置。</summary>

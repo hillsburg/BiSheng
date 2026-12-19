@@ -68,9 +68,9 @@ internal sealed class MarkdownFolding
     private void Refresh()
     {
         _dirty = false;
-        var sections = new List<NewFolding>();
-        var boundaries = new Stack<MarkdownHeading>();
-        foreach (var heading in _model.Headings.Reverse())
+        var sections = new List<NewFolding>(_model.Headings.Count());
+        var boundaries = new Stack<MarkdownHeading>(6);
+        foreach (var heading in _model.HeadingsInReverse())
         {
             while (boundaries.Count > 0 && boundaries.Peek().Level > heading.Level)
             {
@@ -83,6 +83,12 @@ internal sealed class MarkdownFolding
                 int start = _document.GetLineByNumber(heading.LineNumber).EndOffset;
                 int end = _document.GetLineByNumber(last).EndOffset;
                 sections.Add(new NewFolding(start, end) { Name = " … " });
+            }
+
+            // 当前标题已经用过右侧的同级边界。对更早的章节，每一级只需保留最近的一个标题。
+            if (boundaries.Count > 0 && boundaries.Peek().Level == heading.Level)
+            {
+                boundaries.Pop();
             }
 
             boundaries.Push(heading);

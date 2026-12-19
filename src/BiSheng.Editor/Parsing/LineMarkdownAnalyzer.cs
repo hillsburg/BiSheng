@@ -12,8 +12,6 @@ namespace BiSheng.Editor.Parsing
         private static readonly Regex BulletListRegex = new(@"^(\s*)([-*+])\s+", RegexOptions.Compiled);
         // 有序列表: 数字. 开头
         private static readonly Regex OrderedListRegex = new(@"^(\s*)(\d+)\.\s+", RegexOptions.Compiled);
-        // 引用: > 开头
-        private static readonly Regex BlockQuoteRegex = new(@"^>\s?", RegexOptions.Compiled);
         // 水平分割线: --- 或 ***
         private static readonly Regex HorizontalRuleRegex = new(@"^(-{3,}|\*{3,}|_{3,})\s*$", RegexOptions.Compiled);
         // 图片: ![alt](url)，url 允许一层成对括号（同链接）
@@ -61,24 +59,30 @@ namespace BiSheng.Editor.Parsing
                 return LineType.CodeBlock;
             }
 
-            if (HorizontalRuleRegex.IsMatch(line))
-                return LineType.HorizontalRule;
-
-            var bulletMatch = BulletListRegex.Match(line);
-            if (bulletMatch.Success)
+            // 只有少数起始字符可能构成块级语法，普通中英文段落无需逐个执行正则。
+            char first = line[0];
+            if (first is '-' or '*' or '_' && HorizontalRuleRegex.IsMatch(line))
             {
-                return GetBulletPrefixInfo(line, bulletMatch).TaskStateOffset.HasValue
-                    ? LineType.TaskList
-                    : LineType.BulletList;
+                return LineType.HorizontalRule;
             }
 
-            if (OrderedListRegex.IsMatch(line))
+            if (first is '-' or '*' or '+')
+            {
+                var bulletMatch = BulletListRegex.Match(line);
+                if (bulletMatch.Success)
+                {
+                    return GetBulletPrefixInfo(line, bulletMatch).TaskStateOffset.HasValue
+                        ? LineType.TaskList
+                        : LineType.BulletList;
+                }
+            }
+
+            if (char.IsDigit(first) && OrderedListRegex.IsMatch(line))
+            {
                 return LineType.OrderedList;
+            }
 
-            if (BlockQuoteRegex.IsMatch(line))
-                return LineType.BlockQuote;
-
-            return LineType.Normal;
+            return first == '>' ? LineType.BlockQuote : LineType.Normal;
         }
 
         /// <summary>
@@ -87,7 +91,11 @@ namespace BiSheng.Editor.Parsing
         public static List<InlineMarker> AnalyzeInlineElements(string line)
         {
             var markers = new List<InlineMarker>();
-            if (string.IsNullOrEmpty(line)) return markers;
+            // 代码、强调、链接和图片至少需要其中一种符号。
+            if (string.IsNullOrEmpty(line) || !line.AsSpan().ContainsAny("`*_["))
+            {
+                return markers;
+            }
 
             // 行内代码
             foreach (Match match in InlineCodeRegex.Matches(line))

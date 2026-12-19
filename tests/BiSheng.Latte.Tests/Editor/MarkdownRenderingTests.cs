@@ -4,8 +4,10 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using BiSheng.Editor.Controls.MarkdownEditor;
 using BiSheng.Editor.Controls.MarkdownEditor.Themes;
+using BiSheng.Editor.Model;
 using BiSheng.Editor.Rendering;
 using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
 
 namespace BiSheng.Latte.Tests.Editor;
@@ -80,6 +82,14 @@ public sealed class MarkdownRenderingTests
             Assert.Same(Brushes.Transparent, line.Elements.First().TextRunProperties.ForegroundBrush);
         }
 
+        // 主题替换后重新排版标记，不能复用旧字号的字形。
+        var theme = MarkdownTheme.Dark;
+        theme.BaseFontSize = 24;
+        control.Theme = theme;
+        view.Measure(size);
+        view.Arrange(new Rect(size));
+        Assert.True(DrawMarkers()[0].FontRenderingEmSize > markers[0].FontRenderingEmSize);
+
         editor.CaretOffset = editor.Document.TextLength;
         view.Measure(size);
         view.Arrange(new Rect(size));
@@ -139,6 +149,27 @@ public sealed class MarkdownRenderingTests
         Assert.Same(theme.LinkColor, Foreground(6));
 
         Brush Foreground(int number) => GetLine(editor, number).Elements.First().TextRunProperties.ForegroundBrush;
+    }
+
+    /// <summary>重复绘制可复用着色片段，但前文变长时必须按新的绝对偏移生成。</summary>
+    [StaFact]
+    public void Code_ReusesSectionsOnlyAtTheSameOffset()
+    {
+        var document = new TextDocument("正文\n~~~cs\npublic int x;\n~~~");
+        var model = new MarkdownDocumentModel(document);
+        var highlighter = new FencedCodeHighlighter(model);
+        var line = document.GetLineByNumber(3);
+        var state = model.GetLineState(2);
+        var original = highlighter.Highlight(document, line, state)!;
+        Assert.Same(original, highlighter.Highlight(document, line, state));
+        int offset = original.Sections[0].Offset;
+
+        document.Insert(0, "新增");
+        var shifted = highlighter.Highlight(document, line, state)!;
+        Assert.NotSame(original, shifted);
+        Assert.Equal(offset + 2, shifted.Sections[0].Offset);
+        highlighter.Clear();
+        Assert.NotSame(shifted, highlighter.Highlight(document, line, state));
     }
 
     /// <summary>移除两个相邻围栏后，原来的第二段仍是代码，但需要改用第一段的语言。</summary>

@@ -1,12 +1,15 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BiSheng.Editor.Controls.MarkdownEditor;
 using BiSheng.Editor.Controls.MarkdownEditor.Themes;
+using BiSheng.Editor.Model;
 using BiSheng.Editor.Rendering;
+using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Rendering;
 
 namespace BiSheng.Latte.Tests.Editor;
@@ -154,6 +157,58 @@ public sealed class ImagePreviewTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    /// <summary>重复引用只发起一次加载。重排仍有等待行时保留请求，滚出视口后立即释放名额。</summary>
+    [StaFact]
+    public void Preview_ScrollCancelsOnlyRequestsWithoutLiveLines()
+    {
+        var editor = new TextEditor { Text = "![甲](a.png)\n![乙](a.png)\n![丙](b.png)" + new string('\n', 200) };
+        var view = editor.TextArea.TextView;
+        var requests = new List<(string Path, CancellationToken Token)>();
+        var renderer = new ImageRenderer(new MarkdownDocumentModel(editor.Document), MarkdownTheme.Light, null, Load);
+        renderer.SetTextEditor(editor);
+        view.ElementGenerators.Insert(0, renderer);
+        var scroll = (IScrollInfo)view;
+        scroll.CanVerticallyScroll = true;
+        var size = new Size(800, 400);
+        Layout();
+        Assert.Equal(new[] { "a.png", "b.png" }, requests.Select(request => request.Path));
+
+        editor.Document.Replace(0, editor.Document.GetLineByNumber(1).Length, "正文");
+        Layout();
+        Assert.Equal(2, requests.Count);
+        Assert.False(requests[0].Token.IsCancellationRequested);
+        renderer.RefreshImage("b.png");
+        Assert.True(requests[1].Token.IsCancellationRequested);
+        Layout();
+        Assert.Equal(3, requests.Count);
+        Assert.False(requests[2].Token.IsCancellationRequested);
+
+        scroll.SetVerticalOffset(1000);
+        Layout();
+        Assert.True(requests[0].Token.IsCancellationRequested);
+        Assert.True(requests[2].Token.IsCancellationRequested);
+        scroll.SetVerticalOffset(0);
+        Layout();
+        Assert.Equal(5, requests.Count);
+        renderer.CancelPending();
+        Assert.All(requests, request => Assert.True(request.Token.IsCancellationRequested));
+
+        // 用可取消的等待模拟慢速下载，避免测试依赖外部网络或线程调度时序。
+        Task<BitmapSource> Load(string path, int width, CancellationToken token)
+        {
+            requests.Add((path, token));
+            var response = new TaskCompletionSource<BitmapSource>(TaskCreationOptions.RunContinuationsAsynchronously);
+            return response.Task.WaitAsync(token);
+        }
+
+        // 触发真实视图的行回收和布局完成事件。
+        void Layout()
+        {
+            view.Measure(size);
+            view.Arrange(new Rect(size));
         }
     }
 

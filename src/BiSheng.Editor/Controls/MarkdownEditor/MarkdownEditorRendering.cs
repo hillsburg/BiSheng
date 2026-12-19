@@ -115,6 +115,7 @@ internal sealed class MarkdownEditorRendering
     internal void EndInteraction()
     {
         _imageRenderer.CancelPending();
+        _lineTransformer.CodeHighlighter.Clear();
         FinishTextAreaLeftButtonGesture();
     }
 

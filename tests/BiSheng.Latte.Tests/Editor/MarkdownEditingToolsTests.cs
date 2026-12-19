@@ -80,6 +80,66 @@ public sealed class MarkdownEditingToolsTests
         Assert.Equal(Visibility.Collapsed, bar.Visibility);
     }
 
+    /// <summary>混用多种换行符和重叠候选，每次编辑后逐一核对导航位置，防止局部更新遗漏或重复匹配。</summary>
+    [StaFact]
+    public void Find_IncrementalMatchesAgreeWithFullSearch()
+    {
+        var control = Create("aaaAA\raa\nAA\r\naaaaa\nAA");
+        var editor = control.TextEditor;
+        var document = editor.Document;
+        var bar = control.FindBar;
+        bar.Open(false);
+        bar.Query.Text = "aa";
+        using (document.RunUpdate())
+        {
+            document.Insert(0, "aa\n");
+            document.Insert(document.TextLength, "aa");
+        }
+
+        CheckPositions();
+        editor.Undo();
+        CheckPositions();
+
+        var random = new Random(713);
+        string[] snippets = ["a", "A", "aa", "b", "\r", "\n", "\r\n", "a\na", "aa\r\nAA", ""];
+        for (int step = 0; step < 100; step++)
+        {
+            if (step == 50)
+            {
+                bar.CaseSensitive.IsChecked = true;
+            }
+
+            int offset = random.Next(document.TextLength + 1);
+            int removal = random.Next(Math.Min(5, document.TextLength - offset) + 1);
+            string insertion = snippets[random.Next(snippets.Length)];
+            if (removal != 0 || insertion.Length != 0)
+            {
+                document.Replace(offset, removal, insertion);
+                CheckPositions();
+            }
+        }
+
+        // 从文首按非重叠规则搜索，独立验证匹配数量和偏移。
+        void CheckPositions()
+        {
+            var comparison = bar.CaseSensitive.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            string source = document.Text;
+            editor.Select(0, 0);
+            int count = 0;
+            int offset = 0;
+            while ((offset = source.IndexOf("aa", offset, comparison)) >= 0)
+            {
+                bar.Move(false);
+                Assert.Equal(offset, editor.SelectionStart);
+                Assert.Equal(2, editor.SelectionLength);
+                offset += 2;
+                count++;
+            }
+
+            Assert.Equal(count == 0 ? "0 处" : $"{count} / {count}", bar.Counter.Text);
+        }
+    }
+
     /// <summary>替换按字面量匹配，全部替换不重复处理新插入的结果，支持撤销。</summary>
     [StaFact]
     public void Replace_UsesOriginalMatchesAndOneUndo()

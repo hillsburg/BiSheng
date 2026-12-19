@@ -29,11 +29,19 @@ namespace BiSheng.Editor.Rendering
         private int _currentLineNumber = -1;
 
         private readonly ImagePreviewCache _imageCache = new();
-        private readonly Dictionary<string, HashSet<VisualLine>> _pending = new();
+        private readonly Dictionary<string, PendingPreview> _pending = new();
+        private readonly Func<string, int, CancellationToken, Task<BitmapSource>> _loadPreview;
         private readonly Dictionary<string, long> _failures = new();
         private readonly HashSet<string> _deferredRefresh = new(StringComparer.OrdinalIgnoreCase);
-        private CancellationTokenSource _lifetime = new();
+        private TextView? _pendingView;
         private TextEditor? _textEditor;
+
+        /// <summary>同一地址的可见行共用一次加载，最后一行离屏后独立取消，不影响其他地址。</summary>
+        private sealed class PendingPreview
+        {
+            internal HashSet<VisualLine> Lines { get; } = new();
+            internal CancellationTokenSource Cancellation { get; } = new();
+        }
 
         /// <summary>
         /// 构造函数
@@ -43,10 +51,18 @@ namespace BiSheng.Editor.Rendering
         /// <param name="imageResolver">可选的图片解析器，用于处理 bisheng:// 等自定义 URI</param>
         public ImageRenderer(MarkdownDocumentModel documentModel, MarkdownTheme theme,
             IImageResolver? imageResolver = null)
+            : this(documentModel, theme, imageResolver, ImagePreviewLoader.LoadAsync)
+        {
+        }
+
+        /// <summary>将后台读取与视图的请求生命周期分开，加载器只接触路径、目标尺寸和取消信号。</summary>
+        internal ImageRenderer(MarkdownDocumentModel documentModel, MarkdownTheme theme,
+            IImageResolver? imageResolver, Func<string, int, CancellationToken, Task<BitmapSource>> loadPreview)
         {
             _documentModel = documentModel;
             Theme = theme;
             _imageResolver = imageResolver;
+            _loadPreview = loadPreview;
         }
 
         /// <summary>
@@ -76,9 +92,12 @@ namespace BiSheng.Editor.Rendering
             }
 
             var state = _documentModel.GetLineState(lineIndex);
-            int relativeOffset = startOffset - line.Offset;
+            if (state.Type is LineType.CodeBlock or LineType.CodeBlockContent)
+            {
+                return -1;
+            }
 
-            // 代码块行的标记已被文档模型清空，这里天然不会命中
+            int relativeOffset = startOffset - line.Offset;
             int first = -1;
             foreach (var marker in state.InlineMarkers)
             {
@@ -185,10 +204,10 @@ namespace BiSheng.Editor.Rendering
             }
 
             var line = CurrentContext.VisualLine;
-            if (_pending.TryGetValue(url, out var lines))
+            if (_pending.TryGetValue(url, out var pending))
             {
-                lines.RemoveWhere(item => item.IsDisposed);
-                lines.Add(line);
+                pending.Lines.RemoveWhere(item => item.IsDisposed);
+                pending.Lines.Add(line);
             }
             else
             {
@@ -204,22 +223,65 @@ namespace BiSheng.Editor.Rendering
                     path = local;
                 }
 
-                lines = new HashSet<VisualLine> { line };
-                _pending.Add(url, lines);
-                _ = LoadPreviewAsync(CurrentContext.TextView, url, path, width, lines, _lifetime.Token);
+                if (_pendingView == null)
+                {
+                    _pendingView = CurrentContext.TextView;
+                    _pendingView.VisualLinesChanged += OnVisualLinesChanged;
+                }
+
+                pending = new PendingPreview();
+                pending.Lines.Add(line);
+                _pending.Add(url, pending);
+                _ = LoadPreviewAsync(_pendingView, url, path, width, pending);
             }
 
             return CreatePlaceholderControl(altText, url, "加载中...", docOffset, elementLength);
         }
 
+        /// <summary>布局结束后新行已登记，旧行才可移除，避免同一图片在重排时被误取消。</summary>
+        private void OnVisualLinesChanged(object? sender, EventArgs e)
+        {
+            foreach (var (url, pending) in _pending)
+            {
+                pending.Lines.RemoveWhere(line => line.IsDisposed);
+                if (pending.Lines.Count == 0)
+                {
+                    RemovePending(url, cancel: true);
+                }
+            }
+        }
+
+        /// <summary>所有请求的登记与移除都在视图线程执行，没有待处理图片时无需监听滚动。</summary>
+        private void RemovePending(string url, bool cancel)
+        {
+            if (!_pending.Remove(url, out var pending))
+            {
+                return;
+            }
+
+            if (_pending.Count == 0 && _pendingView != null)
+            {
+                _pendingView.VisualLinesChanged -= OnVisualLinesChanged;
+                _pendingView = null;
+            }
+
+            if (cancel)
+            {
+                pending.Cancellation.Cancel();
+            }
+
+            pending.Cancellation.Dispose();
+        }
+
         /// <summary>在排版结束后回到所属视图的调度器，避免在构造行时重入重绘。</summary>
         private async Task LoadPreviewAsync(TextView view, string url, string path, int width,
-            HashSet<VisualLine> lines, CancellationToken token)
+            PendingPreview pending)
         {
+            var token = pending.Cancellation.Token;
             BitmapSource? bitmap = null;
             try
             {
-                bitmap = await ImagePreviewLoader.LoadAsync(path, width, token).ConfigureAwait(false);
+                bitmap = await _loadPreview(path, width, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -240,12 +302,12 @@ namespace BiSheng.Editor.Rendering
             {
                 // 同步写回可能已经为同一个 URL 启动了新请求，旧请求不能清除新请求的等待行。
                 if (token.IsCancellationRequested || !_pending.TryGetValue(url, out var current)
-                    || !ReferenceEquals(current, lines))
+                    || !ReferenceEquals(current, pending))
                 {
                     return;
                 }
 
-                _pending.Remove(url);
+                RemovePending(url, cancel: false);
                 if (bitmap != null)
                 {
                     _failures.Remove(url);
@@ -262,7 +324,7 @@ namespace BiSheng.Editor.Rendering
                     _failures[url] = Environment.TickCount64 + 30000;
                 }
 
-                foreach (var line in lines)
+                foreach (var line in pending.Lines)
                 {
                     if (!line.IsDisposed)
                     {
@@ -282,21 +344,16 @@ namespace BiSheng.Editor.Rendering
 
             _deferredRefresh.Clear();
             _failures.Clear();
-            if (_pending.Count == 0)
+            foreach (string url in _pending.Keys)
             {
-                return;
+                RemovePending(url, cancel: true);
             }
-
-            _lifetime.Cancel();
-            _lifetime.Dispose();
-            _lifetime = new CancellationTokenSource();
-            _pending.Clear();
         }
 
         /// <summary>同步下载完成时，仅通知当前编辑器中实际引用该图片的可见行。</summary>
         internal void RefreshImage(string uri)
         {
-            _pending.Remove(uri);
+            RemovePending(uri, cancel: true);
             _imageCache.Remove(uri);
             _failures.Remove(uri);
             var view = _textEditor?.TextArea.TextView;

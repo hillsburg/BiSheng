@@ -15,13 +15,19 @@ namespace BiSheng.Editor.Rendering
     {
         private readonly MarkdownDocumentModel _documentModel;
         private MarkdownTheme _theme;
+        private int _currentLineNumber = -1;
+
+        // 同一视图重复绘制相同项目符号和序号。限制缓存大小，避免随滚动遍历过的编号持续增长。
+        private const int MarkerCacheLimit = 128;
+        private readonly Dictionary<(string? Number, double Width), FormattedText> _markers = new();
+        private (FontFamily Font, double Size, Brush Brush, double Dpi) _markerStyle;
 
         /// <summary>下次绘制直接使用新主题，避免重复注册背景渲染器。</summary>
         internal void SetTheme(MarkdownTheme theme)
         {
             _theme = theme;
+            _markers.Clear();
         }
-        private int _currentLineNumber = -1;
 
         /// <summary>列表标记与正文左缘的水平间隙（像素）</summary>
         private const double ListMarkerContentGap = 6;
@@ -47,6 +53,15 @@ namespace BiSheng.Editor.Rendering
             if (textView.VisualLines.Count == 0)
             {
                 return;
+            }
+
+            // 编辑器可直接修改原主题对象的字号，跨屏移动还会改变像素密度。
+            var style = (_theme.BaseFontFamily, _theme.BaseFontSize, _theme.BulletColor,
+                VisualTreeHelper.GetDpi(textView).PixelsPerDip);
+            if (_markerStyle != style)
+            {
+                _markers.Clear();
+                _markerStyle = style;
             }
 
             foreach (var visualLine in textView.VisualLines)
@@ -100,9 +115,9 @@ namespace BiSheng.Editor.Rendering
             var brush = _theme.CodeBlockBackground;
             dc.DrawRectangle(brush, null, rect);
 
-            var pen = new Pen(_theme.CodeBlockBorder, 1);
             if (state.Type == LineType.CodeBlock)
             {
+                var pen = new Pen(_theme.CodeBlockBorder, 1);
                 if (state.BlockStartLine < 0)
                 {
                     dc.DrawLine(pen, rect.TopLeft, rect.TopRight);
@@ -149,14 +164,24 @@ namespace BiSheng.Editor.Rendering
             }
 
             double gap = Math.Min(ListMarkerContentGap, width * 0.25);
-            var typeface = new Typeface(_theme.BaseFontFamily, FontStyles.Normal,
-                info.IsOrdered ? FontWeights.Normal : FontWeights.Bold, FontStretches.Normal);
-            var marker = CreateFittedMarkerText(
-                info.IsOrdered ? $"{info.OrderedNumber}." : "•",
-                typeface,
-                info.IsOrdered ? _theme.BaseFontSize : _theme.BaseFontSize * BulletFontScale,
-                width - gap,
-                VisualTreeHelper.GetDpi(textView).PixelsPerDip);
+            var key = (info.OrderedNumber, width - gap);
+            if (!_markers.TryGetValue(key, out var marker))
+            {
+                var typeface = new Typeface(_theme.BaseFontFamily, FontStyles.Normal,
+                    info.IsOrdered ? FontWeights.Normal : FontWeights.Bold, FontStretches.Normal);
+                marker = CreateFittedMarkerText(
+                    info.IsOrdered ? $"{info.OrderedNumber}." : "•",
+                    typeface,
+                    info.IsOrdered ? _theme.BaseFontSize : _theme.BaseFontSize * BulletFontScale,
+                    width - gap,
+                    _markerStyle.Dpi);
+                if (_markers.Count >= MarkerCacheLimit)
+                {
+                    _markers.Clear();
+                }
+
+                _markers.Add(key, marker);
+            }
 
             double x = Math.Max(left, right - gap - marker.WidthIncludingTrailingWhitespace);
             double baseline = visualLine.GetTextLineVisualYPosition(first, VisualYPosition.Baseline);

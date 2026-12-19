@@ -7,21 +7,51 @@ using ICSharpCode.AvalonEdit.Utils;
 namespace BiSheng.Editor.Rendering;
 
 /// <summary>
-/// 每个开始围栏独立维护语言规则与跨行词法状态。缓存随开始行被替换而释放，
-/// 不在代码块之间传递未闭合的注释或字符串。
+/// 每个开始围栏独立维护语言规则与跨行词法状态，避免代码块之间传递未闭合的注释或字符串。
+/// 近期行仅缓存主题无关的语法片段，实际颜色仍由当前主题决定。
 /// </summary>
 internal sealed class FencedCodeHighlighter(MarkdownDocumentModel model)
 {
     private readonly ConditionalWeakTable<LineState, Block> _blocks = new();
+    // 按行号循环覆盖，所有代码块共用上限。仅保留常规长度的行，避免缓存超长压缩源码。
+    private const int CacheSize = 128;
+    private const int MaxCachedLineLength = 2048;
+    private CachedLine[]? _recent;
 
-    internal void Clear() => _blocks.Clear();
+    /// <summary>着色片段使用绝对偏移，前文编辑后须同时验证行对象、起始位置和所属围栏。</summary>
+    private readonly record struct CachedLine(LineState State, LineState Opening, int Offset, HighlightedLine Result);
+
+    /// <summary>围栏重新配对或切换笔记时，同时释放词法状态和近期着色结果。</summary>
+    internal void Clear()
+    {
+        _blocks.Clear();
+        _recent = null;
+    }
 
     /// <summary>从缓存的行首状态继续解析，未标注或未知语言沿用主题等宽正文。</summary>
     internal HighlightedLine? Highlight(TextDocument document, DocumentLine line, LineState state)
     {
         var opening = model.GetLineState(state.BlockStartLine);
+        int slot = state.LineNumber % CacheSize;
+        if (_recent != null)
+        {
+            var cached = _recent[slot];
+            if (ReferenceEquals(cached.State, state) && ReferenceEquals(cached.Opening, opening)
+                && cached.Offset == line.Offset && ReferenceEquals(cached.Result.DocumentLine, line))
+            {
+                return cached.Result;
+            }
+        }
+
         var block = _blocks.GetValue(opening, static key => new Block(ResolveLanguage(key)));
-        return block.Highlight(document, line, opening.LineNumber);
+        var result = block.Highlight(document, line, opening.LineNumber);
+        if (result != null && line.Length <= MaxCachedLineLength)
+        {
+            _recent ??= new CachedLine[CacheSize];
+            _recent[slot] = new CachedLine(state, opening, line.Offset, result);
+        }
+
+        return result;
     }
 
     /// <summary>围栏被替换时新行对象对应新缓存。单行编辑只在影响后续着色时请求重绘。</summary>
@@ -36,7 +66,18 @@ internal sealed class FencedCodeHighlighter(MarkdownDocumentModel model)
         var editedLine = singleLine ? document.GetLineByNumber(firstChanged + 1) : null;
         // 跨行删除可能将另一代码块并入本块。即使本块没有高亮缓存，合并来的行也要重绘。
         bool spansChanged = block.Invalidate(document, index, editedLine);
-        return !singleLine || spansChanged;
+        if (!singleLine || spansChanged)
+        {
+            // 同一行的内容未变，前面新增的跨行注释也可能改变它的颜色。
+            if (_recent != null)
+            {
+                Array.Clear(_recent);
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>只读取围栏信息串的第一个词，使用本地内置语言及常用别名。</summary>
