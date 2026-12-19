@@ -221,6 +221,7 @@ public partial class MainWindow
         NoteEditor.EditorFontFamily = fontFamily;
         NoteEditor.LineSpacing = settings.LineSpacing;
         NoteEditor.EditorFontSize = settings.BodySize;
+        NoteEditor.EnableHeadingFolding = settings.EnableHeadingFolding;
 
         // 应用导航布局模式
         _vm.ApplyLayoutMode(settings.LayoutMode);

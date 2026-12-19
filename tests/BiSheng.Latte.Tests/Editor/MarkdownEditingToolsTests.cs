@@ -1,7 +1,9 @@
+﻿using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using BiSheng.Editor.Controls.MarkdownEditor;
 using BiSheng.Editor.Model;
+using BiSheng.Latte.Models;
 using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Folding;
 
@@ -11,12 +13,72 @@ namespace BiSheng.Latte.Tests.Editor;
 [Collection("WpfSta")]
 public sealed class MarkdownEditingToolsTests
 {
+    /// <summary>新配置及旧版外观文件默认关闭标题折叠，显式启用后可随配置保存和恢复。</summary>
+    [Fact]
+    public void Fold_SettingsDefaultOffAndRoundTrip()
+    {
+        Assert.False(new AppearanceSettings().EnableHeadingFolding);
+        var settings = JsonSerializer.Deserialize<AppearanceSettings>("{}")!;
+        Assert.False(settings.EnableHeadingFolding);
+        settings.EnableHeadingFolding = true;
+        var json = JsonSerializer.Serialize(settings);
+        Assert.True(JsonSerializer.Deserialize<AppearanceSettings>(json)!.EnableHeadingFolding);
+    }
+
+    /// <summary>关闭折叠时展开正文并释放左侧空间，重新启用时使用最新大纲且不重复安装。</summary>
+    [StaFact]
+    public void Fold_TogglePreservesDocumentOutlineAndSearch()
+    {
+        const string text = "# 标题\n正文";
+        var control = Create(text);
+        var editor = control.TextEditor;
+        var area = editor.TextArea;
+        Assert.False(control.EnableHeadingFolding);
+        Assert.Empty(area.LeftMargins.OfType<FoldingMargin>());
+        Assert.Null(area.TextView.Services.GetService(typeof(FoldingManager)));
+        Assert.Single(control.Headings);
+
+        control.EnableHeadingFolding = true;
+        var manager = GetManager(editor);
+        var section = Assert.Single(manager.AllFoldings);
+        section.IsFolded = true;
+        control.EnableHeadingFolding = true;
+        Assert.True(section.IsFolded);
+        Assert.Same(manager, GetManager(editor));
+
+        control.EnableHeadingFolding = false;
+        Assert.False(section.IsFolded);
+        Assert.Empty(area.LeftMargins.OfType<FoldingMargin>());
+        Assert.Null(area.TextView.Services.GetService(typeof(FoldingManager)));
+        Assert.Equal(text, editor.Text);
+        Assert.False(editor.CanUndo);
+
+        editor.Document.Insert(editor.Document.TextLength, "\n## 子节\n目标");
+        Assert.Equal(2, control.Headings.Count());
+        Assert.Empty(manager.AllFoldings);
+        control.FindBar.Open(false);
+        control.FindBar.Query.Text = "目标";
+        Assert.Equal("目标", editor.SelectedText);
+
+        control.EnableHeadingFolding = true;
+        Assert.Single(area.LeftMargins.OfType<FoldingMargin>());
+        var sections = GetManager(editor).AllFoldings.ToArray();
+        Assert.Equal(2, sections.Length);
+        Assert.All(sections, item => Assert.False(item.IsFolded));
+        Assert.True(editor.CanUndo);
+        sections[0].IsFolded = true;
+        control.FindBar.Query.Text = "正文";
+        Assert.False(sections[0].IsFolded);
+        Assert.Equal("正文", editor.SelectedText);
+    }
+
     /// <summary>只折叠非空章节，跳过围栏内标题，查找命中能展开父子两级。</summary>
     [StaFact]
     public void Fold_SectionsRespectLevelsAndSearchRevealsNestedMatch()
     {
         const string text = "# 一\n## 二\n~~~\n# 示例\n~~~\n目标\n# 三\n# 四";
         var control = Create(text);
+        control.EnableHeadingFolding = true;
         var editor = control.TextEditor;
         var manager = GetManager(editor);
         var sections = manager.AllFoldings.ToArray();
@@ -42,6 +104,7 @@ public sealed class MarkdownEditingToolsTests
     public void Fold_UpdatesOnEditsAndResetsOnNoteChange()
     {
         var control = Create("# A\n正文");
+        control.EnableHeadingFolding = true;
         var editor = control.TextEditor;
         var manager = GetManager(editor);
         editor.Document.Insert(editor.Document.TextLength, "新增");

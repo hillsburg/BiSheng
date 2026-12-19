@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 
 namespace BiSheng.Latte.Models;
@@ -95,6 +95,13 @@ public class AppearanceSettings
 
     /// <summary>状态栏显示：固定 / 隐藏</summary>
     public StatusBarVisibilityMode StatusBarVisibilityMode { get; set; } = StatusBarVisibilityMode.Fixed;
+
+    /// <summary>是否允许折叠正文标题下的章节。所有主题共用，旧配置缺少此项时默认关闭。</summary>
+    public bool EnableHeadingFolding
+    {
+        get;
+        set;
+    }
 
     /// <summary>关闭主窗口时最小化到系统托盘（托盘菜单可退出）</summary>
     public bool CloseToTray { get; set; } = true;
