@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -35,7 +35,10 @@ public sealed class MarkdownPerformanceTests(ITestOutputHelper output)
         int iterations = profile ? 6 : 1;
         for (int iteration = 0; iteration < iterations; iteration++)
         {
-            var control = new MarkdownEditorControl();
+            var control = new MarkdownEditorControl
+            {
+                EnableHeadingFolding = true
+            };
             var editor = control.TextEditor;
             var view = editor.TextArea.TextView;
             var document = editor.Document;

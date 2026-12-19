@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using BiSheng.Latte.Models;
 using BiSheng.Latte.Services;
 using Microsoft.Win32;
@@ -36,6 +36,7 @@ public partial class AppearanceSettingsWindow : Window
 
     // ===== 初始化 =====
 
+    /// <summary>将当前外观配置填入样式与布局控件，供首次打开和导入后使用。</summary>
     private void LoadCurrentSettings()
     {
         // 字体列表：系统已安装字体（按主题分别保存）
@@ -62,6 +63,7 @@ public partial class AppearanceSettingsWindow : Window
 
         // 选中当前主题 / 托盘选项（程序化赋值时抑制事件）
         _suppressEvents = true;
+        EnableHeadingFoldingBox.IsChecked = _settings.EnableHeadingFolding;
         CloseToTrayBox.IsChecked = _settings.CloseToTray;
         var currentIdx = _options.FindIndex(o => o.Value == _settings.ActiveTheme);
         ThemeBox.SelectedIndex = currentIdx >= 0 ? currentIdx : 0;
@@ -96,9 +98,11 @@ public partial class AppearanceSettingsWindow : Window
 
     // ===== 保存 / 取消 / 应用 =====
 
-    private void OnSave(object sender, RoutedEventArgs e)
+    /// <summary>仅在应用或保存时提交折叠开关，避免预览字体或主题时提前展开章节。</summary>
+    private void SaveCurrentSettings()
     {
         CollectCurrentSettings();
+        _settings.EnableHeadingFolding = EnableHeadingFoldingBox.IsChecked == true;
 
         // 保存自定义主题
         if (!_editingTheme.IsBuiltIn)
@@ -107,21 +111,25 @@ public partial class AppearanceSettingsWindow : Window
         }
 
         _settings.Save();
+    }
+
+    /// <summary>保存外观设置，关闭窗口后由宿主重新加载。</summary>
+    /// <param name="sender">触发操作的按钮。</param>
+    /// <param name="e">按钮的点击事件参数。</param>
+    private void OnSave(object sender, RoutedEventArgs e)
+    {
+        SaveCurrentSettings();
         DialogResult = true;
     }
 
     private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
 
+    /// <summary>保存并立即应用设置，保留当前窗口。</summary>
+    /// <param name="sender">触发操作的按钮。</param>
+    /// <param name="e">按钮的点击事件参数。</param>
     private void OnApply(object sender, RoutedEventArgs e)
     {
-        CollectCurrentSettings();
-
-        if (!_editingTheme.IsBuiltIn)
-        {
-            ThemeManager.SaveUserTheme(_editingTheme);
-        }
-
-        _settings.Save();
+        SaveCurrentSettings();
 
         // 通知宿主窗口重新应用外观
         ApplyCallback?.Invoke(_settings);
@@ -129,6 +137,9 @@ public partial class AppearanceSettingsWindow : Window
 
     // ===== 导入 / 导出 =====
 
+    /// <summary>导出界面中的设置，保留当前已应用的折叠状态。</summary>
+    /// <param name="sender">触发操作的按钮。</param>
+    /// <param name="e">按钮的点击事件参数。</param>
     private void OnExport(object sender, RoutedEventArgs e)
     {
         CollectCurrentSettings();
@@ -153,7 +164,18 @@ public partial class AppearanceSettingsWindow : Window
                 ThemeManager.SaveUserTheme(_editingTheme);
             }
 
-            AppearanceSettingsIO.ExportToFile(dialog.FileName, _settings);
+            // 导出应包含尚未应用的勾选值，但后续主题预览仍应使用原来的开关。
+            bool appliedFolding = _settings.EnableHeadingFolding;
+            try
+            {
+                _settings.EnableHeadingFolding = EnableHeadingFoldingBox.IsChecked == true;
+                AppearanceSettingsIO.ExportToFile(dialog.FileName, _settings);
+            }
+            finally
+            {
+                _settings.EnableHeadingFolding = appliedFolding;
+            }
+
             AppDialog.Success("外观配置已导出。", "导出成功");
         }
         catch (Exception ex)
@@ -162,6 +184,9 @@ public partial class AppearanceSettingsWindow : Window
         }
     }
 
+    /// <summary>导入外观配置并同步更新设置窗口和宿主。</summary>
+    /// <param name="sender">触发操作的按钮。</param>
+    /// <param name="e">按钮的点击事件参数。</param>
     private void OnImport(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
@@ -191,6 +216,7 @@ public partial class AppearanceSettingsWindow : Window
             _settings.ToolbarPlacement = imported.ToolbarPlacement;
             _settings.ToolbarVisibilityMode = imported.ToolbarVisibilityMode;
             _settings.StatusBarVisibilityMode = imported.StatusBarVisibilityMode;
+            _settings.EnableHeadingFolding = imported.EnableHeadingFolding;
             _settings.CloseToTray = imported.CloseToTray;
             _settings.ActiveTheme = imported.ActiveTheme;
             _settings.ThemeContentFonts = new Dictionary<string, string>(

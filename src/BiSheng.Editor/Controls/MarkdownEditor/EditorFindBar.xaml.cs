@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -15,7 +15,7 @@ internal partial class EditorFindBar : UserControl
     private DocumentChangeEventArgs? _pendingChange;
     private bool _multipleChanges;
     private TextEditor _editor = null!;
-    private MarkdownFolding _folding = null!;
+    private Action<int> _revealMatch = null!;
 
     public EditorFindBar()
     {
@@ -23,10 +23,12 @@ internal partial class EditorFindBar : UserControl
     }
 
     /// <summary>仅在编辑器首次加载时连接事件，避免随模板重载重复注册。</summary>
-    internal void Attach(TextEditor editor, MarkdownFolding folding)
+    /// <param name="editor">执行查找和替换的正文编辑器。</param>
+    /// <param name="revealMatch">根据匹配起点的字符偏移展开所在章节，折叠关闭时无需操作。</param>
+    internal void Attach(TextEditor editor, Action<int> revealMatch)
     {
         _editor = editor;
-        _folding = folding;
+        _revealMatch = revealMatch;
         Query.TextChanged += (_, _) => Refresh(select: true);
         CaseSensitive.Checked += (_, _) => Refresh(select: true);
         CaseSensitive.Unchecked += (_, _) => Refresh(select: true);
@@ -236,11 +238,12 @@ internal partial class EditorFindBar : UserControl
     private void SelectAtOrAfter(int offset) => SelectMatch(LowerBound(offset));
 
     /// <summary>展开所有遮住匹配文字的标题，再滚动到结果，保持输入焦点在查找栏。</summary>
+    /// <param name="index">匹配项的零基索引，首尾越界时循环定位。</param>
     private void SelectMatch(int index)
     {
         index = (index + _matches.Count) % _matches.Count;
         int offset = _matches[index];
-        _folding.Reveal(offset);
+        _revealMatch(offset);
         _editor.Select(offset, Query.Text.Length);
         _editor.TextArea.Caret.BringCaretToView();
         Counter.Text = $"{index + 1} / {_matches.Count}";

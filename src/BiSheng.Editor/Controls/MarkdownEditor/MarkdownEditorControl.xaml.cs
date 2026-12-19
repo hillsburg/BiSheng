@@ -16,6 +16,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
     {
         private MarkdownEditorRendering? _rendering;
         private MarkdownFolding? _folding;
+        private bool _enableHeadingFolding;
         private AutoHideScrollBar? _scrollBar;
         private MarkdownTheme _theme = MarkdownTheme.Light;
         private bool _applyingTheme;
@@ -122,6 +123,22 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         /// <summary>标题或行结构变化时通知宿主，普通正文输入不会触发。</summary>
         public event Action? HeadingsChanged;
 
+        /// <summary>是否启用标题折叠。默认关闭，首次加载前设置的值在初始化时生效。</summary>
+        public bool EnableHeadingFolding
+        {
+            get => _enableHeadingFolding;
+            set
+            {
+                if (_enableHeadingFolding == value)
+                {
+                    return;
+                }
+
+                _enableHeadingFolding = value;
+                UpdateHeadingFolding();
+            }
+        }
+
         public TextEditor TextEditor => Editor;
 
         /// <summary>宿主在图片同步完成后通知编辑器，仅失效对应图片的预览和可见行。</summary>
@@ -149,10 +166,11 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         }
 
         /// <summary>正文与查找框共享查找快捷键，其他输入继续交给当前聚焦控件。</summary>
+        /// <param name="e">当前按键事件，查找栏处理后标记为已处理。</param>
         protected override void OnPreviewKeyDown(KeyEventArgs e)
         {
             base.OnPreviewKeyDown(e);
-            if (!e.Handled && _folding != null && FindBar.HandleKey(e.Key, Keyboard.Modifiers))
+            if (!e.Handled && _rendering != null && FindBar.HandleKey(e.Key, Keyboard.Modifiers))
             {
                 e.Handled = true;
             }
@@ -185,8 +203,8 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             Editor.Options.InheritWordWrapIndentation = false;
             _rendering = new MarkdownEditorRendering(Editor, _theme,
                 (ControlTemplate)Resources["TaskCheckBoxTemplate"], ImageResolver);
-            _folding = new MarkdownFolding(Editor, _rendering.Model);
-            FindBar.Attach(Editor, _folding);
+            UpdateHeadingFolding();
+            FindBar.Attach(Editor, offset => _folding?.Reveal(offset));
 
             var clipboard = new MarkdownEditorClipboard(Editor);
             var input = new MarkdownEditorInput(Editor, _rendering.Model,
@@ -196,6 +214,25 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             DataObject.AddCopyingHandler(Editor.TextArea, clipboard.OnCopying);
             _rendering.Model.HeadingsChanged += () => HeadingsChanged?.Invoke();
             HeadingsChanged?.Invoke();
+        }
+
+        /// <summary>按需安装或卸载折叠组件，复用正文模型以保留大纲、选区和撤销记录。</summary>
+        private void UpdateHeadingFolding()
+        {
+            if (_rendering == null)
+            {
+                return;
+            }
+
+            if (EnableHeadingFolding)
+            {
+                _folding ??= new MarkdownFolding(Editor, _rendering.Model);
+            }
+            else
+            {
+                _folding?.Dispose();
+                _folding = null;
+            }
         }
 
         // ===== 样式应用 =====
