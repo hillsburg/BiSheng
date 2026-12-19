@@ -20,6 +20,9 @@ public readonly record struct CodeFence
     /// <summary>带信息串的起始围栏需要允许逐字编辑语言名。</summary>
     internal bool HasInfo => _hasInfo;
 
+    /// <summary>补全结束围栏时保留起始行的符号及长度，语言名只留在开始行。</summary>
+    internal string ClosingMarker => new string(_marker, _length);
+
     /// <summary>从原始行提取信息串首词，忽略附加参数，避免为过长的非语言标记分配字符串。</summary>
     internal string? GetLanguage(string text)
     {

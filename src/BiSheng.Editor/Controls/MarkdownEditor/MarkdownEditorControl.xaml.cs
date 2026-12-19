@@ -1,11 +1,13 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using BiSheng.Editor.Controls.MarkdownEditor.Themes;
 using BiSheng.Editor.Model;
 using BiSheng.Editor.Rendering;
 using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Folding;
 
 namespace BiSheng.Editor.Controls.MarkdownEditor
 {
@@ -13,6 +15,7 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
     public partial class MarkdownEditorControl : UserControl
     {
         private MarkdownEditorRendering? _rendering;
+        private MarkdownFolding? _folding;
         private AutoHideScrollBar? _scrollBar;
         private MarkdownTheme _theme = MarkdownTheme.Light;
         private bool _applyingTheme;
@@ -130,6 +133,8 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             set
             {
                 _rendering?.EndInteraction();
+                _folding?.Reset();
+                FindBar.Reset();
                 Editor.Text = value;
             }
         }
@@ -141,6 +146,16 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             SetCurrentValue(ThemeProperty, _theme);
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
+        }
+
+        /// <summary>正文与查找框共享查找快捷键，其他输入继续交给当前聚焦控件。</summary>
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            base.OnPreviewKeyDown(e);
+            if (!e.Handled && _folding != null && FindBar.HandleKey(e.Key, Keyboard.Modifiers))
+            {
+                e.Handled = true;
+            }
         }
 
         /// <summary>控件重新加入可视树时复用编辑器，刷新样式并绑定当前模板的滚动条。</summary>
@@ -170,11 +185,14 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
             Editor.Options.InheritWordWrapIndentation = false;
             _rendering = new MarkdownEditorRendering(Editor, _theme,
                 (ControlTemplate)Resources["TaskCheckBoxTemplate"], ImageResolver);
+            _folding = new MarkdownFolding(Editor, _rendering.Model);
+            FindBar.Attach(Editor, _folding);
 
             var clipboard = new MarkdownEditorClipboard(Editor);
             var input = new MarkdownEditorInput(Editor, _rendering.Model,
                 () => clipboard.TryPasteImage(ImageSaveDirectory, ImagePasted));
             Editor.TextArea.PreviewKeyDown += input.OnPreviewKeyDown;
+            Editor.TextArea.TextEntering += input.Completion.OnTextEntering;
             DataObject.AddCopyingHandler(Editor.TextArea, clipboard.OnCopying);
             _rendering.Model.HeadingsChanged += () => HeadingsChanged?.Invoke();
             HeadingsChanged?.Invoke();
@@ -221,6 +239,13 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         {
             _theme = theme;
             _rendering?.SetTheme(theme);
+            FindBar.Background = theme.InlineCodeBackground;
+            FindBar.Foreground = theme.TextColor;
+            FindBar.BorderBrush = theme.CodeBlockBorder;
+            FoldingMargin.SetFoldingMarkerBrush(Editor.TextArea, theme.QuoteTextColor);
+            FoldingMargin.SetFoldingMarkerBackgroundBrush(Editor.TextArea, theme.BackgroundColor);
+            FoldingMargin.SetSelectedFoldingMarkerBrush(Editor.TextArea, theme.LinkColor);
+            FoldingMargin.SetSelectedFoldingMarkerBackgroundBrush(Editor.TextArea, theme.BackgroundColor);
 
             Editor.Background = theme.BackgroundColor;
             Editor.Foreground = theme.TextColor;

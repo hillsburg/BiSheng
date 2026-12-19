@@ -103,7 +103,7 @@ public partial class EditorViewModel : ObservableObject
     /// </summary>
     public bool IsEditingSessionActive => _editorHasFocus || IsRecentlyEditing || IsDirty;
 
-    /// <summary>由 MainWindow 在编辑器 GotFocus / LostFocus 时更新</summary>
+    /// <summary>由宿主在键盘焦点进入或离开整个编辑区（含查找栏）时更新。</summary>
     public void SetEditorFocus(bool focused)
     {
         _editorHasFocus = focused;

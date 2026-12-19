@@ -10,6 +10,9 @@ namespace BiSheng.Editor.Controls.MarkdownEditor;
 /// <summary>处理 Markdown 编辑命令。未接管的按键继续由 AvalonEdit 处理。</summary>
 internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentModel model, Func<bool> pasteImage)
 {
+    private readonly MarkdownTableEditing _table = new(editor, model);
+    internal MarkdownCompletion Completion { get; } = new(editor, model);
+
     /// <summary>只拦截已完成处理的命令，让普通文本粘贴、复制和系统快捷键继续路由。</summary>
     internal void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -43,7 +46,9 @@ internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentMod
             case Key.Enter when modifiers == ModifierKeys.None:
                 return HandleEnter();
             case Key.Tab when modifiers == ModifierKeys.None:
-                return IndentListItem();
+                return _table.Move(previous: false) || IndentListItem();
+            case Key.Tab when modifiers == ModifierKeys.Shift:
+                return _table.Move(previous: true);
             case Key.Back when editor.SelectionLength == 0:
                 return HandleBackspaceDeleteSyntax();
             default:
@@ -69,6 +74,11 @@ internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentMod
         // 先按模型过滤，避免把围栏代码中的列表或引用示例当作正文。
         var state = model.GetLineState(line.LineNumber - 1);
         string text = state.RawText;
+        if (Completion.CompleteFence(line, state) || _table.Enter(line))
+        {
+            return true;
+        }
+
         string? nextPrefix;
         if (state.Type == LineType.BlockQuote)
         {

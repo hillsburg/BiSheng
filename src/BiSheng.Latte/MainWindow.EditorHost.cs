@@ -30,11 +30,15 @@ public partial class MainWindow
         };
         NoteEditor.HeadingsChanged += ScheduleOutlineRefresh;
 
-        NoteEditor.TextEditor.GotFocus += (_, _) => _vm.Editor.SetEditorFocus(true);
-        NoteEditor.TextEditor.LostFocus += (_, _) =>
+        // 查找栏和正文属于同一编辑会话，内部切换焦点时不能触发保存或允许同步覆盖当前笔记。
+        NoteEditor.IsKeyboardFocusWithinChanged += (_, args) =>
         {
-            _vm.Editor.SetEditorFocus(false);
-            _vm.Editor.ForceSave(NoteEditor.Text);
+            bool focused = (bool)args.NewValue;
+            _vm.Editor.SetEditorFocus(focused);
+            if (!focused && !_isLoadingNote)
+            {
+                _vm.Editor.ForceSave(NoteEditor.Text);
+            }
         };
 
         _vm.Editor.ContentRestored += () => Dispatcher.Invoke(() =>
