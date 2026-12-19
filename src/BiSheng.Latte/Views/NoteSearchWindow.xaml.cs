@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using BiSheng.Latte.Services.Search;
+using BiSheng.Client.Core.Services.Search;
 using BiSheng.Latte.ViewModels;
 
 namespace BiSheng.Latte.Views;
@@ -15,7 +15,7 @@ public partial class NoteSearchWindow : Window
     public event Action? RequestCloseAfterOpen;
 
     /// <summary>构造全文搜索窗口</summary>
-    public NoteSearchWindow(INoteContentSearchService searchService, Action<BiSheng.Latte.Models.EditorNavigationIntent> openInEditor, string? initialQuery = null)
+    public NoteSearchWindow(INoteContentSearchService searchService, Action<EditorNavigationIntent> openInEditor, string? initialQuery = null)
     {
         _viewModel = new NoteSearchViewModel(searchService, intent =>
         {

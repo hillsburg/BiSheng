@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      BiSheng.Client.Core — 跨平台客户端核心库
+
+      职责：
+        本地数据（SQLite + EF Core 迁移）、增量同步引擎、API/SignalR 通信、
+        图片同步、历史版本、回收站、全文搜索、导航读模型、本地备份。
+
+      约束：
+        仅面向 net8.0，禁止引用 WPF / WinForms / Windows 专有 API，
+        以便桌面端（BiSheng.Latte）与未来的移动端共用同一套同步语义。
+        平台差异（UI 线程调度、密钥加密、日志落地、数据目录）通过
+        BiSheng.Client.Core.Platform 下的接口与配置点由宿主注入。
+    -->
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>BiSheng.Client.Core</RootNamespace>
+    <Version>$(BiShengVersion)</Version>
+    <AssemblyVersion>$(BiShengVersion).0</AssemblyVersion>
+    <FileVersion>$(BiShengVersion).0</FileVersion>
+    <InformationalVersion>$(BiShengVersion)</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="DiffPlex" Version="1.7.2" />
+    <PackageReference Include="Markdig" Version="0.41.1" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="8.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BiSheng.Shared\BiSheng.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>BiSheng.Latte.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

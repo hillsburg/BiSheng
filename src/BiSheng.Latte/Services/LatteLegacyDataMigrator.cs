@@ -27,12 +27,12 @@ public static class LatteLegacyDataMigrator
     /// <param name="legacyRoot">旧数据根（默认 exe 目录）</param>
     public static LatteLegacyMigrationResult MigrateIfNeeded(string? legacyRoot = null)
     {
-        LatteAppPaths.EnsureRoot();
+        ClientAppPaths.EnsureRoot();
         var sourceRoot = string.IsNullOrWhiteSpace(legacyRoot)
             ? AppDomain.CurrentDomain.BaseDirectory
             : legacyRoot;
 
-        if (LatteAppPaths.IsSameDirectory(sourceRoot, LatteAppPaths.Root))
+        if (ClientAppPaths.IsSameDirectory(sourceRoot, ClientAppPaths.Root))
         {
             return new LatteLegacyMigrationResult
             {
@@ -47,12 +47,12 @@ public static class LatteLegacyDataMigrator
         hadWork |= TryMigrateSqliteBundle(sourceRoot, notes);
         hadWork |= TryMigrateFile(
             Path.Combine(sourceRoot, "config.json"),
-            LatteAppPaths.ConfigFile,
+            ClientAppPaths.ConfigFile,
             "config.json",
             notes);
         hadWork |= TryMigrateDirectory(
             Path.Combine(sourceRoot, "images"),
-            LatteAppPaths.ImagesDirectory,
+            ClientAppPaths.ImagesDirectory,
             "images",
             notes);
 
@@ -81,7 +81,7 @@ public static class LatteLegacyDataMigrator
     private static bool TryMigrateSqliteBundle(string sourceRoot, List<string> notes)
     {
         var srcDb = Path.Combine(sourceRoot, "local.db");
-        var destDb = LatteAppPaths.DatabaseFile;
+        var destDb = ClientAppPaths.DatabaseFile;
         if (!File.Exists(srcDb))
         {
             return false;

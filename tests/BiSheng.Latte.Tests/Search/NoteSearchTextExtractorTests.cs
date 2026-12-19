@@ -1,4 +1,4 @@
-using BiSheng.Latte.Services.Search;
+using BiSheng.Client.Core.Services.Search;
 using Xunit;
 
 namespace BiSheng.Latte.Tests.Search;

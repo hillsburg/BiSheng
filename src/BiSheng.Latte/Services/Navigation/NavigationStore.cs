@@ -1,5 +1,5 @@
 using System.Windows;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.ViewModels;
 
 namespace BiSheng.Latte.Services.Navigation;

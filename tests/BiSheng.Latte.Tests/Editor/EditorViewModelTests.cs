@@ -1,9 +1,10 @@
-using BiSheng.Latte.Data;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Services;
 using BiSheng.Latte.Tests.Fixtures;
 using BiSheng.Latte.ViewModels;
 using Xunit;
+using BiSheng.Latte.Platform;
 
 namespace BiSheng.Latte.Tests.Editor;
 
@@ -132,7 +133,7 @@ public class EditorViewModelTests : IDisposable
 
     private static EditorViewModel CreateEditor()
     {
-        var auth = new AuthService();
+        var auth = new AuthService(new DpapiSecretProtector());
         var dbFactory = () => new LocalDbContext();
         var tracker = new LocalChangeTracker(dbFactory);
         var revisions = new NoteRevisionService(dbFactory, new ApiClient(auth), auth);

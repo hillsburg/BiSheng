@@ -2,8 +2,8 @@ using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using BiSheng.Latte.Data;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Models;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
@@ -529,7 +529,7 @@ public class ExportService
     /// <summary>images 目录下按 UUID 查找图片文件</summary>
     private static string? TryImagesDirectoryPath(string imageId)
     {
-        var imagesDir = LatteAppPaths.ImagesDirectory;
+        var imagesDir = ClientAppPaths.ImagesDirectory;
         if (!Directory.Exists(imagesDir))
         {
             return null;

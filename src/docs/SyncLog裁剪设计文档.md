@@ -141,7 +141,7 @@ HTTP 入口为 `SyncController`，业务逻辑在 `Services/SyncService.cs`。
 | 单用户原子裁剪 | `BiSheng.Server/Services/SyncLogCompactor.cs` |
 | 同步业务 | `BiSheng.Server/Services/SyncService.cs`（`ISyncService`） |
 | HTTP 适配 | `BiSheng.Server/Controllers/SyncController.cs` |
-| 客户端处理 | `BiSheng.Latte/Services/SyncService.cs` |
+| 客户端处理 | `BiSheng.Client.Core/Services/SyncService.cs` |
 | DTO | `BiSheng.Shared/Sync/SyncDtos.cs` → `RequiresFullSync` |
 
 ---

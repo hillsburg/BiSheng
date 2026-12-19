@@ -296,5 +296,5 @@ SignalR 长连接**一定会断**（手机黑屏休眠、杀后台、网络切�
 | `Latte/Services/SyncService.cs` | 同步引擎门面：编排 + 锁 + 对外 API |
 | `Latte/Services/Sync/` | Push/Pull/合并/排序/全量重建/SignalR 协调管道 |
 | `Latte/Services/LocalChangeTracker.cs` | 本地变更记录（写 pending 队列） |
-| `Latte/Data/Entities/LocalPendingChange.cs` | 待推送变更实体 |
-| `Latte/Data/Entities/SyncConflict.cs` | 同步冲突记录实体 |
+| `Client.Core/Data/Entities/LocalPendingChange.cs` | 待推送变更实体 |
+| `Client.Core/Data/Entities/SyncConflict.cs` | 同步冲突记录实体 |

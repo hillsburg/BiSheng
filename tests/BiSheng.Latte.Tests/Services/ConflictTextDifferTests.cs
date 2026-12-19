@@ -1,5 +1,5 @@
 using BiSheng.Latte.Models;
-using BiSheng.Latte.Services.Diff;
+using BiSheng.Client.Core.Services.Diff;
 
 namespace BiSheng.Latte.Tests.Services;
 

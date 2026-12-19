@@ -1,5 +1,5 @@
 using System.IO;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Services;
 using BiSheng.Latte.Tests.Fixtures;
 using BiSheng.Shared;

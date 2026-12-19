@@ -1,5 +1,5 @@
-using BiSheng.Latte.Data;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Shared;
 using BiSheng.Shared.Sync;
 using CommunityToolkit.Mvvm.Input;

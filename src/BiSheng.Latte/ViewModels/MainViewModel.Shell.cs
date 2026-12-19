@@ -1,4 +1,4 @@
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Models;
 using BiSheng.Latte.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -731,7 +731,7 @@ public partial class MainViewModel
     }
 
     /// <summary>全文搜索：关闭弹窗并在主编辑器打开定位</summary>
-    internal void NavigateFromSearch(Models.EditorNavigationIntent intent)
+    internal void NavigateFromSearch(EditorNavigationIntent intent)
     {
         if (Editor.CurrentNote != null && EditorTextProvider != null)
         {

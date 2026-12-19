@@ -1,5 +1,5 @@
 using System.Collections.ObjectModel;
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data.Entities;
 using BiSheng.Latte.Services.Navigation;
 using BiSheng.Shared;
 

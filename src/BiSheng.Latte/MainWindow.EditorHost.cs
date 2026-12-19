@@ -85,10 +85,10 @@ public partial class MainWindow
             if (searchNav != null)
             {
                 var pos = searchNav.MarkdownSelectionLength > 0
-                    ? new BiSheng.Latte.Services.Search.NoteSearchNavigation.CaretPosition(
+                    ? new BiSheng.Client.Core.Services.Search.NoteSearchNavigation.CaretPosition(
                         searchNav.MarkdownCaretOffset,
                         searchNav.MarkdownSelectionLength)
-                    : BiSheng.Latte.Services.Search.NoteSearchNavigation.MapToCaretOffset(
+                    : BiSheng.Client.Core.Services.Search.NoteSearchNavigation.MapToCaretOffset(
                         note.Content ?? string.Empty,
                         searchNav.PlainTextOffset,
                         searchNav.MatchLength,

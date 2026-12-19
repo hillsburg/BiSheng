@@ -103,7 +103,7 @@ SelectNote（树/列表）
 |------|------|
 | 导航 Store | `BiSheng.Latte/Services/Navigation/` |
 | SignalR 客户端 | `BiSheng.Latte/Services/SignalRService.cs` |
-| 同步引擎 | `BiSheng.Latte/Services/SyncService.cs` |
+| 同步引擎 | `BiSheng.Client.Core/Services/SyncService.cs` |
 | 图片同步 | `BiSheng.Latte/Services/ImageSyncService.cs` |
 | 同步配置 | `BiSheng.Latte/Models/SyncSettings.cs` |
 | 图片 API | `BiSheng.Server/Controllers/ImagesController.cs` |

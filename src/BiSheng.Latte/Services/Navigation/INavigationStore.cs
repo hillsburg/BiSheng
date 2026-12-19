@@ -1,4 +1,4 @@
-using BiSheng.Latte.Data.Entities;
+using BiSheng.Client.Core.Data.Entities;
 
 namespace BiSheng.Latte.Services.Navigation;
 

@@ -1,6 +1,6 @@
-using BiSheng.Latte.Data;
-using BiSheng.Latte.Data.Entities;
-using BiSheng.Latte.Services.Search;
+using BiSheng.Client.Core.Data;
+using BiSheng.Client.Core.Data.Entities;
+using BiSheng.Client.Core.Services.Search;
 using BiSheng.Latte.Tests.Fixtures;
 using Xunit;
 

@@ -1,7 +1,8 @@
 using System.Windows;
 using BiSheng.Latte.Composition;
-using BiSheng.Latte.Data;
+using BiSheng.Client.Core.Data;
 using BiSheng.Latte.Models;
+using BiSheng.Latte.Platform;
 using BiSheng.Latte.Services;
 using Microsoft.Data.Sqlite;
 
@@ -57,7 +58,9 @@ public partial class App : Application
             migrationError = ex;
         }
 
-        LogHelper.Initialize();
+        // 核心库的版本校验与备份元数据须报告 Latte 自身版本，而非核心库程序集版本
+        ClientAppVersion.UseProductAssembly(typeof(App).Assembly);
+        LatteLogging.Initialize();
         LogHelper.Info("应用启动");
         if (migrationError != null)
         {
@@ -129,7 +132,7 @@ public partial class App : Application
         }
         finally
         {
-            LogHelper.Shutdown();
+            LatteLogging.Shutdown();
             base.OnExit(e);
         }
     }

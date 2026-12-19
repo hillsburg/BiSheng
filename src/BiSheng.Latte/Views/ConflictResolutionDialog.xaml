@@ -2,7 +2,7 @@
     x:Class="BiSheng.Latte.Views.ConflictResolutionDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:models="clr-namespace:BiSheng.Latte.Models"
+    xmlns:models="clr-namespace:BiSheng.Client.Core.Models;assembly=BiSheng.Client.Core"
     xmlns:search="clr-namespace:BiSheng.Latte.Controls.Search"
     Title="同步冲突解决"
     Width="1100"

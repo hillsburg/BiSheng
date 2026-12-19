@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
+using BiSheng.Latte.Platform;
 
 namespace BiSheng.Latte.Services;
 
@@ -82,7 +83,7 @@ public static class GlobalExceptionHandler
         if (e.IsTerminating)
         {
             // 进程马上结束，NLog 缓冲区不刷就会丢掉这条最关键的日志
-            LogHelper.Shutdown();
+            LatteLogging.Shutdown();
         }
     }
 
@@ -95,7 +96,7 @@ public static class GlobalExceptionHandler
         ShowErrorDialog(
             "Latte 启动失败，已记录到日志。\n\n" +
             $"{exception.Message}\n\n" +
-            $"日志目录：{LatteAppPaths.LogDirectory}",
+            $"日志目录：{ClientAppPaths.LogDirectory}",
             "启动失败");
     }
 
