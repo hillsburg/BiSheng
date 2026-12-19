@@ -3,7 +3,10 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using BiSheng.Editor.Controls.MarkdownEditor;
+using BiSheng.Editor.Model;
 using BiSheng.Editor.Rendering;
+using BiSheng.Latte.ViewModels;
+using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Folding;
 using Xunit.Abstractions;
 
@@ -90,6 +93,63 @@ public sealed class MarkdownPerformanceTests(ITestOutputHelper output)
                 }
             }
         }
+    }
+
+    /// <summary>模拟切换长笔记、标题改名及反复查看代码尾部，独立统计大纲同步和语法着色。</summary>
+    [StaFact]
+    public void LongNote_SwitchOutlineAndCodeRevisit()
+    {
+        bool profile = Environment.GetEnvironmentVariable("BISHENG_PROFILE") == "1";
+        int groups = profile ? 500 : 50;
+        string note = string.Concat(Enumerable.Repeat("# 第一章\n内容\n## 第二节\n" + new string('\n', 17), groups));
+        string code = "~~~cs\n" + string.Concat(Enumerable.Repeat("var sum = count + 42; // 合计\n", groups * 20)) + "~~~";
+        var control = new MarkdownEditorControl { Text = code };
+        control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        var document = control.TextEditor.Document;
+        var outline = new OutlineViewModel();
+        var codeDocument = new TextDocument(code);
+        var model = new MarkdownDocumentModel(codeDocument);
+        // 切换整篇笔记会触发较多分配，预热五轮后再测二十五轮，降低单次回收对中位数的影响。
+        int iterations = profile ? 30 : 1;
+        for (int iteration = 0; iteration < iterations; iteration++)
+        {
+            Measure("switchNote", () => control.Text = note);
+            outline.ApplyHeadings(document, control.Headings);
+            document.Insert(3, "新");
+            Measure("outline", () => outline.ApplyHeadings(document, control.Headings));
+            Assert.Equal(groups, outline.Items.Count);
+            Assert.Equal("第新一章", outline.Items[0].Title);
+            outline.Reset();
+
+            control.Text = code;
+            var highlighter = new FencedCodeHighlighter(model);
+            int first = codeDocument.LineCount - 60;
+            int expected = HighlightPage();
+            Assert.True(expected > 0);
+            Measure("codeRevisit", () =>
+            {
+                for (int pass = 0; pass < 10; pass++)
+                {
+                    Assert.Equal(expected, HighlightPage());
+                }
+            });
+
+            // 首次定位建立跨行词法状态，复测只计入同一批可见行的语法高亮。
+            int HighlightPage()
+            {
+                int count = 0;
+                for (int number = first; number < codeDocument.LineCount; number++)
+                {
+                    var line = codeDocument.GetLineByNumber(number);
+                    var result = highlighter.Highlight(codeDocument, line, model.GetLineState(number - 1));
+                    count += result!.Sections.Count;
+                }
+
+                return count;
+            }
+        }
+
+        control.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
     }
 
     /// <summary>仅统计当前线程的托管分配量，不包含原生图形资源或进程总内存。</summary>

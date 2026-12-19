@@ -41,6 +41,22 @@ public sealed class MarkdownDocumentModelTests
         }
     }
 
+    /// <summary>全文替换与撤销可能使用不同的文本源，混合换行和末尾空行均按实际文档边界读取。</summary>
+    [Fact]
+    public void WholeDocumentReplacement_PreservesMixedDelimitersAndUndo()
+    {
+        var document = new TextDocument("# 旧标题\n正文\r\n");
+        var model = new MarkdownDocumentModel(document);
+        document.Replace(0, document.TextLength, "正文\r\n## 新标题\r~~~cs\n# 示例\r\n~~~\n");
+        string[] expected = ["正文", "## 新标题", "~~~cs", "# 示例", "~~~", ""];
+        Assert.Equal(expected, Enumerable.Range(0, document.LineCount).Select(i => model.GetLineState(i).RawText));
+        Assert.Equal("新标题", Assert.Single(model.Headings).Title);
+        document.UndoStack.Undo();
+        Assert.Equal("旧标题", Assert.Single(model.Headings).Title);
+        Assert.Equal("正文", model.GetLineState(1).RawText);
+        Assert.Equal(LineType.EmptyLine, model.GetLineState(2).Type);
+    }
+
     /// <summary>输入开栅栏后，下方（编辑区之外）的行变为代码块内容，需要通知视图重绘</summary>
     [Fact]
     public void AddingFence_ReportsLinesBelowAsChanged()

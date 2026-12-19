@@ -64,6 +64,34 @@ public sealed class OutlineViewModelTests
         Assert.Empty(changes);
     }
 
+    /// <summary>标题数量和层级不变时，改名保留节点，删除后在别处补回同名标题则不能继承选中状态。</summary>
+    [Fact]
+    public void SameCount_RenamePreservesSelectionButReplacementDoesNot()
+    {
+        var document = new TextDocument("# 甲\n## 原名\n正文\n末段");
+        var model = new MarkdownDocumentModel(document);
+        var outline = new OutlineViewModel();
+        outline.ApplyHeadings(document, model.Headings);
+        var root = Assert.Single(outline.Items);
+        var original = Assert.Single(root.Children);
+        original.IsSelected = true;
+
+        document.Replace(document.GetLineByNumber(2).Offset + 3, 2, "改名");
+        outline.ApplyHeadings(document, model.Headings);
+        Assert.Same(original, Assert.Single(root.Children));
+        Assert.Equal("改名", original.Title);
+        Assert.True(original.IsSelected);
+
+        document.Remove(document.GetLineByNumber(2).Offset, 3);
+        document.Insert(document.TextLength, "\n## 改名");
+        outline.ApplyHeadings(document, model.Headings);
+        var replacement = Assert.Single(root.Children);
+        Assert.NotSame(original, replacement);
+        Assert.False(replacement.IsSelected);
+        Assert.Null(outline.FindHeadingLine(document, original));
+        Assert.Equal(5, outline.FindHeadingLine(document, replacement)?.LineNumber);
+    }
+
     /// <summary>插入同名标题时选中原来的标题，原地改名时通知绑定更新。</summary>
     [Fact]
     public void DuplicateInsertedBeforeSelection_PreservesOriginalHeading()

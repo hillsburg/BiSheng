@@ -215,12 +215,8 @@ namespace BiSheng.Editor.Rendering
 
         private void ApplyInlineStyles(DocumentLine line, LineState state, string text, int lineIndex)
         {
-            if (state.InlineMarkers == null || state.InlineMarkers.Count == 0)
-            {
-                return;
-            }
-
-            if (state.Type == LineType.CodeBlockContent || state.Type == LineType.CodeBlock)
+            // 代码块已由语言高亮器处理，避免为每行分配空的行内标记列表。
+            if (state.Type is LineType.CodeBlockContent or LineType.CodeBlock || state.InlineMarkers.Count == 0)
             {
                 return;
             }

@@ -15,6 +15,8 @@ public partial class MainWindow
     private LatteImageResolver? _imageResolver;
     private bool _isLoadingNote;
     private DispatcherTimer? _outlineTimer;
+    private DispatcherOperation? _pendingNavigation;
+    private DispatcherOperation? _pendingOutline;
 
     /// <summary>初始化编辑器事件、笔记切换与图片解析</summary>
     private void InitializeEditorHost()
@@ -55,7 +57,7 @@ public partial class MainWindow
             RunNoteLoad(() => NoteEditor.Text = newText);
 
             NoteEditor.TextEditor.CaretOffset = Math.Min(caret, NoteEditor.TextEditor.Document.TextLength);
-            Dispatcher.BeginInvoke(() =>
+            _pendingNavigation = Dispatcher.BeginInvoke(() =>
             {
                 NoteEditor.TextEditor.ScrollToVerticalOffset(scroll);
             }, DispatcherPriority.Background);
@@ -97,7 +99,7 @@ public partial class MainWindow
                     NoteEditor.TextEditor.Document.TextLength - NoteEditor.TextEditor.CaretOffset);
 
                 var location = NoteEditor.TextEditor.Document.GetLocation(NoteEditor.TextEditor.CaretOffset);
-                Dispatcher.BeginInvoke(() =>
+                _pendingNavigation = Dispatcher.BeginInvoke(() =>
                 {
                     NoteEditor.TextEditor.ScrollTo(location.Line, location.Column);
                     NoteEditor.TextEditor.TextArea.Caret.BringCaretToView();
@@ -112,7 +114,7 @@ public partial class MainWindow
                     NoteEditor.TextEditor.CaretOffset = Math.Min(
                         savedPos.Value.CaretOffset,
                         NoteEditor.TextEditor.Document.TextLength);
-                    Dispatcher.BeginInvoke(() =>
+                    _pendingNavigation = Dispatcher.BeginInvoke(() =>
                     {
                         NoteEditor.TextEditor.ScrollToVerticalOffset(savedPos.Value.ScrollOffset);
                     }, DispatcherPriority.Background);
@@ -174,6 +176,11 @@ public partial class MainWindow
     /// <summary>恢复进入前的标志，确保加载异常或嵌套回调不会关闭后续编辑的变更检测。</summary>
     private void RunNoteLoad(Action load)
     {
+        // 快速切换时，旧笔记排队中的滚动和焦点恢复不能作用于复用同一控件的新笔记。
+        _pendingNavigation?.Abort();
+        _pendingNavigation = null;
+        _pendingOutline?.Abort();
+        _pendingOutline = null;
         bool previous = _isLoadingNote;
         _isLoadingNote = true;
         try
@@ -267,7 +274,10 @@ public partial class MainWindow
             return;
         }
 
-        Dispatcher.BeginInvoke(RefreshOutline, DispatcherPriority.Background);
+        if (_pendingOutline?.Status != DispatcherOperationStatus.Pending)
+        {
+            _pendingOutline = Dispatcher.BeginInvoke(RefreshOutline, DispatcherPriority.Background);
+        }
     }
 
     /// <summary>直接消费编辑器的标题索引，省去全文复制及后台重复解析。</summary>

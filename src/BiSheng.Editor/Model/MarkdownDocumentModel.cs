@@ -87,7 +87,10 @@ namespace BiSheng.Editor.Model
         /// <summary>
         /// 重建所有行状态
         /// </summary>
-        public void RebuildAll()
+        public void RebuildAll() => RebuildAll(_document);
+
+        /// <summary>按文档行顺序读取对应文本源，利用实际分隔符长度推进偏移，避免逐行查找行号和位置。</summary>
+        private void RebuildAll(ITextSource source)
         {
             _lines.Clear();
 
@@ -95,9 +98,11 @@ namespace BiSheng.Editor.Model
             // 为后续编辑留少量空间，避免打开长笔记后第一次回车就扩容并复制全部行引用。
             const int editingReserve = 64;
             _lines.EnsureCapacity(lineCount + editingReserve);
-            for (int i = 0; i < lineCount; i++)
+            int offset = 0;
+            foreach (var line in _document.Lines)
             {
-                _lines.Add(CreateLineState(i));
+                _lines.Add(CreateLineState(_lines.Count, source.GetText(offset, line.Length)));
+                offset += line.TotalLength;
             }
 
             // 全量重建时视图本身会整体刷新，无需上报类型变化
@@ -109,6 +114,14 @@ namespace BiSheng.Editor.Model
         /// <summary>普通行原位更新，结构变化才重新配对围栏并通知受影响的其他行。</summary>
         private void OnDocumentChanged(object? sender, DocumentChangeEventArgs e)
         {
+            // 切换笔记时所有旧行都会被替换，直接填充已有列表，省去中间列表和整段复制。
+            if (e.Offset == 0 && e.InsertionLength == _document.TextLength
+                && (_lines.Count > 1 || _document.LineCount > 1))
+            {
+                RebuildAll(e.InsertedText);
+                return;
+            }
+
             if (!TryApplyIncremental(e, out int editedFirst, out int editedLast, out bool singleLine))
             {
                 RebuildAll();
@@ -241,7 +254,12 @@ namespace BiSheng.Editor.Model
         private LineState CreateLineState(int lineIndex)
         {
             var line = _document.GetLineByNumber(lineIndex + 1);
-            var text = _document.GetText(line.Offset, line.Length);
+            return CreateLineState(lineIndex, _document.GetText(line.Offset, line.Length));
+        }
+
+        /// <summary>整篇加载与局部编辑共用相同的围栏识别规则。</summary>
+        private static LineState CreateLineState(int lineIndex, string text)
+        {
             return new LineState
             {
                 LineNumber = lineIndex,
