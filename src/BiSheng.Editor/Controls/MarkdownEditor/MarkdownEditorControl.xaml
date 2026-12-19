@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:avalonedit="http://icsharpcode.net/sharpdevelop/avalonedit"
+    xmlns:local="clr-namespace:BiSheng.Editor.Controls.MarkdownEditor"
     Background="{Binding RelativeSource={RelativeSource Self}, Path=Theme.BackgroundColor}">
 
     <UserControl.Resources>
@@ -22,16 +23,19 @@
         - 右侧 220px：为右侧行号边栏 + 额外边距，确保文本视觉居中
         - 上下 80px：文档顶部和底部的呼吸空间
     -->
-    <avalonedit:TextEditor
-        x:Name="Editor"
-        Padding="150,80,50,80"
-        Background="Transparent"
-        BorderThickness="0"
-        FontFamily="Segoe UI, Microsoft YaHei"
-        FontSize="14"
-        Foreground="#333333"
-        HorizontalScrollBarVisibility="Disabled"
-        ShowLineNumbers="True"
-        VerticalScrollBarVisibility="Auto"
-        WordWrap="True" />
+    <DockPanel>
+        <local:EditorFindBar x:Name="FindBar" DockPanel.Dock="Top"/>
+        <avalonedit:TextEditor
+            x:Name="Editor"
+            Padding="150,80,50,80"
+            Background="Transparent"
+            BorderThickness="0"
+            FontFamily="Segoe UI, Microsoft YaHei"
+            FontSize="14"
+            Foreground="#333333"
+            HorizontalScrollBarVisibility="Disabled"
+            ShowLineNumbers="True"
+            VerticalScrollBarVisibility="Auto"
+            WordWrap="True" />
+    </DockPanel>
 </UserControl>

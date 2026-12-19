@@ -30,6 +30,8 @@ namespace BiSheng.Editor.Model
         /// <summary>仅在文档所属线程枚举，按实际行号排列，排除代码块和空标题。</summary>
         public IEnumerable<MarkdownHeading> Headings => _headings.Values;
 
+        internal MarkdownTables Tables { get; }
+
         /// <summary>标题变化或行结构重排后通知宿主刷新大纲。</summary>
         public event Action? HeadingsChanged;
 
@@ -37,6 +39,8 @@ namespace BiSheng.Editor.Model
         {
             _document = document;
             _document.Changed += OnDocumentChanged;
+            Tables = new MarkdownTables(this, document);
+            _document.Changed += Tables.Invalidate;
             RebuildAll();
         }
 

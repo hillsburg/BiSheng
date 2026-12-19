@@ -70,6 +70,7 @@ internal sealed class MarkdownEditorRendering
             handledEventsToo: true);
         area.MouseLeave += OnTextAreaMouseLeave;
         Model.LineTypesChanged += OnLineTypesChanged;
+        Model.Tables.RowsChanged += ScheduleRedraw;
         // 模型已先订阅 Changed，这里读取的是重新配对后的围栏。
         editor.Document.Changed += OnDocumentChanged;
         SyncCaretLine();
@@ -207,10 +208,9 @@ internal sealed class MarkdownEditorRendering
         textView.Redraw(caretLine);
     }
 
-    /// <summary>表格对齐、语言或多行注释改变时，后续行的 Markdown 类型可能不变，仍需刷新。</summary>
+    /// <summary>代码语言或多行注释改变时，后续行的 Markdown 类型可能不变，仍需刷新。</summary>
     private void OnDocumentChanged(object? sender, DocumentChangeEventArgs e)
     {
-        _tableRenderer.Invalidate(e, ScheduleRedraw);
         var document = _editor.Document;
         int last = document.GetLineByOffset(e.Offset + e.InsertionLength).LineNumber - 1;
         var state = Model.GetLineState(last);
