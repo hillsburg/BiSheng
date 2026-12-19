@@ -10,7 +10,7 @@ namespace BiSheng.Editor.Rendering
 {
     /// <summary>
     /// AvalonEdit 行级即时渲染 Transformer
-    /// 块级语法由 SyntaxCollapser 零宽度折叠，本 Transformer 负责：
+    /// 预览行块级语法由 SyntaxCollapser 替换，本 Transformer 负责：
     /// - 标题/引用内容样式（字号、颜色、字体）
     /// - 列表前缀透明隐藏但保留字号占位（供 Bullet / 序号完整绘制）
     /// - 行内语法标记隐藏与内容样式
@@ -24,6 +24,8 @@ namespace BiSheng.Editor.Rendering
     {
         private readonly MarkdownDocumentModel _documentModel;
         private MarkdownTheme _theme;
+
+        internal FencedCodeHighlighter CodeHighlighter { get; }
 
         /// <summary>复用现有转换器，切换主题时保留光标行状态。</summary>
         internal void SetTheme(MarkdownTheme theme)
@@ -40,6 +42,7 @@ namespace BiSheng.Editor.Rendering
         public MarkdownLineTransformer(MarkdownDocumentModel documentModel, MarkdownTheme theme)
         {
             _documentModel = documentModel;
+            CodeHighlighter = new FencedCodeHighlighter(documentModel);
             _theme = theme;
         }
 
@@ -63,10 +66,11 @@ namespace BiSheng.Editor.Rendering
             int lineIndex = line.LineNumber - 1; // 0-based
 
             var state = _documentModel.GetLineState(lineIndex);
-            if (state == null) return;
-
-            var text = CurrentContext.Document.GetText(line.Offset, line.Length);
-            if (string.IsNullOrEmpty(text)) return;
+            var text = state.RawText;
+            if (text.Length == 0 || CurrentContext.VisualLine.Elements.FirstOrDefault() is TableRowElement)
+            {
+                return;
+            }
 
             // 根据行类型应用块级样式
             ApplyBlockStyle(line, state, text);
@@ -77,9 +81,6 @@ namespace BiSheng.Editor.Rendering
 
         private void ApplyBlockStyle(DocumentLine line, LineState state, string text)
         {
-            int lineStart = line.Offset;
-            int lineEnd = line.Offset + line.Length;
-
             switch (state.Type)
             {
                 case LineType.Heading1:
@@ -93,23 +94,22 @@ namespace BiSheng.Editor.Rendering
 
                 case LineType.BulletList:
                 case LineType.OrderedList:
-                    ApplyListStyle(line, text);
+                    if (state.LineNumber != _currentLineNumber)
+                    {
+                        ApplyListStyle(line, text);
+                    }
                     break;
 
                 case LineType.BlockQuote:
-                    ApplyQuoteStyle(line, text);
-                    break;
-
-                case LineType.CodeBlock:
-                    ApplyCodeFenceStyle(line);
+                    ApplyQuoteStyle(line);
                     break;
 
                 case LineType.CodeBlockContent:
-                    ApplyCodeContentStyle(line);
+                    ApplyCodeContentStyle(line, state);
                     break;
 
-                case LineType.HorizontalRule:
-                    ApplyHorizontalRuleStyle(line);
+                case LineType.CodeBlock when state.LineNumber == _currentLineNumber:
+                    ApplyCodeContentStyle(line, state);
                     break;
             }
         }
@@ -117,7 +117,10 @@ namespace BiSheng.Editor.Rendering
         private void ApplyHeadingStyle(DocumentLine line, LineState state, string text)
         {
             int prefixLen = LineMarkdownAnalyzer.GetHeadingPrefixLength(text);
-            if (prefixLen == 0) return;
+            if (prefixLen == 0)
+            {
+                return;
+            }
 
             var fontSize = state.Type switch
             {
@@ -132,8 +135,9 @@ namespace BiSheng.Editor.Rendering
 
             int lineStart = line.Offset;
 
-            // 行首缩进 + # 前缀由 SyntaxCollapser 零宽度折叠（视觉顶格），此处只设置内容样式
-            ChangeLinePart(lineStart + prefixLen, lineStart + line.Length, element =>
+            // 当前行的井号与标题采用相同字号，离开后只对折叠前缀之后的内容设置样式。
+            int start = state.LineNumber == _currentLineNumber ? lineStart : lineStart + prefixLen;
+            ChangeLinePart(start, lineStart + line.Length, element =>
             {
                 element.TextRunProperties.SetForegroundBrush(_theme.HeadingColor);
                 element.TextRunProperties.SetFontRenderingEmSize(fontSize);
@@ -160,7 +164,7 @@ namespace BiSheng.Editor.Rendering
             ConcealPreserveWidth(lineStart, lineStart + prefixLen);
         }
 
-        private void ApplyQuoteStyle(DocumentLine line, string text)
+        private void ApplyQuoteStyle(DocumentLine line)
         {
             int lineStart = line.Offset;
 
@@ -174,33 +178,39 @@ namespace BiSheng.Editor.Rendering
                     FontWeights.Normal,
                     FontStretches.Normal));
             });
-
-            // > 前缀由 SyntaxCollapser 零宽度折叠，此处只设置内容样式
         }
 
-        private void ApplyCodeFenceStyle(DocumentLine line)
+        /// <summary>代码块使用主题正文色作底色，按语言规则将语法片段映射到当前主题的配色。</summary>
+        private void ApplyCodeContentStyle(DocumentLine line, LineState state)
         {
-            // 整行由 SyntaxCollapser 零宽度折叠，无需额外处理
-        }
-
-        private void ApplyCodeContentStyle(DocumentLine line)
-        {
-            int lineStart = line.Offset;
-            ChangeLinePart(lineStart, lineStart + line.Length, element =>
+            ChangeLinePart(line.Offset, line.EndOffset, element =>
             {
-                element.TextRunProperties.SetForegroundBrush(
-                    new SolidColorBrush(Color.FromRgb(180, 180, 180)));
+                element.TextRunProperties.SetForegroundBrush(_theme.TextColor);
                 element.TextRunProperties.SetTypeface(new Typeface(
-                    _theme.CodeFontFamily,
-                    FontStyles.Normal,
-                    FontWeights.Normal,
-                    FontStretches.Normal));
+                    _theme.CodeFontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal));
             });
-        }
 
-        private void ApplyHorizontalRuleStyle(DocumentLine line)
-        {
-            // 整行由 SyntaxCollapser 零宽度折叠，无需额外处理
+            if (state.Type != LineType.CodeBlockContent
+                || CodeHighlighter.Highlight(CurrentContext.Document, line, state) is not { } highlighted)
+            {
+                return;
+            }
+
+            foreach (var section in highlighted.Sections)
+            {
+                string name = section.Color.Name ?? string.Empty;
+                Brush brush = name switch
+                {
+                    _ when name.Contains("Comment", StringComparison.OrdinalIgnoreCase) => _theme.QuoteTextColor,
+                    _ when name.Contains("String", StringComparison.OrdinalIgnoreCase) => _theme.InlineCodeForeground,
+                    _ when name.Contains("Number", StringComparison.OrdinalIgnoreCase) => _theme.HeadingColor,
+                    "Char" => _theme.InlineCodeForeground,
+                    "Punctuation" => _theme.TextColor,
+                    _ => _theme.LinkColor
+                };
+                ChangeLinePart(section.Offset, section.Offset + section.Length,
+                    element => element.TextRunProperties.SetForegroundBrush(brush));
+            }
         }
 
         private void ApplyInlineStyles(DocumentLine line, LineState state, string text, int lineIndex)

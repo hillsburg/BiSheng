@@ -17,6 +17,27 @@ public readonly record struct CodeFence
     /// <summary>是否识别到了至少三个连续的反引号或波浪号。</summary>
     public bool IsPresent => _length > 0;
 
+    /// <summary>带信息串的起始围栏需要允许逐字编辑语言名。</summary>
+    internal bool HasInfo => _hasInfo;
+
+    /// <summary>从原始行提取信息串首词，忽略附加参数，避免为过长的非语言标记分配字符串。</summary>
+    internal string? GetLanguage(string text)
+    {
+        if (!HasInfo)
+        {
+            return null;
+        }
+
+        var info = text.AsSpan().TrimStart()[_length..].TrimStart();
+        int length = 0;
+        while (length < info.Length && !char.IsWhiteSpace(info[length]))
+        {
+            length++;
+        }
+
+        return length is > 0 and <= 32 ? info[..length].ToString().ToLowerInvariant() : null;
+    }
+
     /// <summary>识别候选围栏，反引号围栏的信息串不能再包含反引号。</summary>
     public static CodeFence Parse(ReadOnlySpan<char> line)
     {

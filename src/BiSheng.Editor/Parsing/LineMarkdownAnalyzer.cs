@@ -299,26 +299,46 @@ namespace BiSheng.Editor.Parsing
         }
 
         /// <summary>
-        /// 获取引用前缀总长度（含行首空白 + "&gt;" + 至多一个空白），供视觉折叠与退格删除前缀。
+        /// 获取引用前缀总长度（含缩进、各层标记与末层至多一个空白），供视觉折叠与退格删除前缀。
         /// 与 <see cref="AnalyzeLineType"/> 的判定口径一致：缩进的引用同样识别并折叠。
         /// 例如 "  &gt; 引用" 返回 4；非引用返回 0。
         /// </summary>
         public static int GetBlockQuotePrefixLength(string line)
         {
-            if (string.IsNullOrEmpty(line))
+            return string.IsNullOrEmpty(line) ? 0 : GetQuotePrefix(line).Length;
+        }
+
+        /// <summary>
+        /// 连续或以空白分隔的 &gt; 都属于嵌套引用。最后一层只折叠一个分隔空白，
+        /// 其余空白留给正文。续写时保留这些空白，退出时仅删除最内层。
+        /// </summary>
+        internal static (int Length, int Depth, int LastMarker, int ContentStart) GetQuotePrefix(string text)
+        {
+            int depth = 0;
+            int length = 0;
+            int lastMarker = 0;
+            int index = 0;
+            while (index < text.Length)
             {
-                return 0;
+                if (text[index] == '>')
+                {
+                    lastMarker = depth == 0 ? 0 : index;
+                    depth++;
+                    length = index + 1;
+                    if (length < text.Length && char.IsWhiteSpace(text[length]))
+                    {
+                        length++;
+                    }
+                }
+                else if (!char.IsWhiteSpace(text[index]))
+                {
+                    break;
+                }
+
+                index++;
             }
 
-            var trimmed = line.TrimStart();
-            var match = BlockQuoteRegex.Match(trimmed);
-            if (!match.Success)
-            {
-                return 0;
-            }
-
-            int indent = line.Length - trimmed.Length;
-            return indent + match.Length;
+            return (length, depth, lastMarker, index);
         }
 
         /// <summary>

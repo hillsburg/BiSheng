@@ -442,8 +442,8 @@ namespace BiSheng.Editor.Rendering
                 Cursor = Cursors.Hand
             };
 
-            // 单击图片时将光标移到图片语法位置，这样切回该行就能显示原始文本
-            AttachClickToFocus(border, docOffset, elementLength);
+            border.ToolTip = "单击编辑图片地址，Ctrl + 单击缩放预览";
+            AttachClickToFocus(border, docOffset, elementLength, bitmap);
 
             return border;
         }
@@ -548,21 +548,29 @@ namespace BiSheng.Editor.Rendering
         /// <summary>
         /// 给 UI 元素附加点击事件：单击时将光标定位到图片语法之后
         /// </summary>
-        private void AttachClickToFocus(UIElement element, int docOffset, int elementLength)
+        private void AttachClickToFocus(UIElement element, int docOffset, int elementLength, BitmapSource? bitmap = null)
         {
-            element.PreviewMouseLeftButtonDown += (s, e) =>
+            var line = CurrentContext.Document.GetLineByOffset(docOffset);
+            int relativeEnd = docOffset - line.Offset + elementLength;
+            // 冒泡阶段处理，保留占位符内部重试按钮的点击行为。
+            element.MouseLeftButtonDown += (_, e) =>
             {
-                if (_textEditor == null)
+                if (_textEditor == null || line.IsDeleted)
                 {
                     return;
                 }
 
-                // 将光标放置到图片语法结束之后
-                int afterImage = docOffset + elementLength;
-                int safeOffset = Math.Min(afterImage, _textEditor.Document.TextLength);
-                _textEditor.CaretOffset = safeOffset;
-                _textEditor.Focus();
                 e.Handled = true;
+                if (bitmap != null && Keyboard.Modifiers == ModifierKeys.Control)
+                {
+                    var preview = new ImageZoomWindow(bitmap) { Owner = Window.GetWindow(_textEditor) };
+                    preview.Show();
+                    return;
+                }
+
+                // 图片排版后前面的行仍可发生编辑，点击时再计算绝对偏移。
+                _textEditor.CaretOffset = line.Offset + Math.Min(relativeEnd, line.Length);
+                _textEditor.Focus();
             };
         }
     }

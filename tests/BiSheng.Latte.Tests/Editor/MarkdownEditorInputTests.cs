@@ -233,6 +233,19 @@ public sealed class MarkdownEditorInputTests
         control.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
     }
 
+    /// <summary>可见前缀允许逐层退出引用，语言名末尾的退格交给编辑器逐字处理。</summary>
+    [StaFact]
+    public void Backspace_RemovesOneQuoteLevelAndKeepsFenceLanguageEditable()
+    {
+        var editor = new TextEditor { Text = "  > > 引用\n~~~csharp" };
+        var input = new MarkdownEditorInput(editor, new MarkdownDocumentModel(editor.Document), () => false);
+        editor.CaretOffset = "  > > ".Length;
+        Assert.True(input.TryHandleKey(Key.Back, ModifierKeys.None));
+        Assert.Equal("  > 引用\n~~~csharp", editor.Text);
+        editor.CaretOffset = editor.Document.TextLength;
+        Assert.False(input.TryHandleKey(Key.Back, ModifierKeys.None));
+    }
+
     /// <summary>退格使用正文模型的围栏上下文，只删除真正的标题前缀。</summary>
     [StaFact]
     public void Backspace_PreservesHeadingSyntaxInsideFence()

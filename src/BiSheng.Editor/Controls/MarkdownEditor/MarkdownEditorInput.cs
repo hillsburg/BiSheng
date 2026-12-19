@@ -72,13 +72,15 @@ internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentMod
         string? nextPrefix;
         if (state.Type == LineType.BlockQuote)
         {
-            nextPrefix = GetQuotePrefix(text, out int lastMarker);
-            if (nextPrefix.Length == text.Length)
+            var quote = LineMarkdownAnalyzer.GetQuotePrefix(text);
+            if (quote.ContentStart == text.Length)
             {
                 // 空引用每次退出一层，最后一层的行首缩进也一起清除。
-                document.Remove(line.Offset + lastMarker, text.Length - lastMarker);
+                document.Remove(line.Offset + quote.LastMarker, text.Length - quote.LastMarker);
                 return true;
             }
+
+            nextPrefix = text[..quote.ContentStart];
         }
         else if (IsList(state.Type) && LineMarkdownAnalyzer.TryGetListPrefixInfo(text, out var prefix))
         {
@@ -112,28 +114,6 @@ internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentMod
         editor.CaretOffset = offset + insertion.Length;
         editor.TextArea.Caret.BringCaretToView();
         return true;
-    }
-
-    /// <summary>保留嵌套引用标记之间的原始空白，同时定位空引用应移除的最内层。</summary>
-    private static string GetQuotePrefix(string text, out int lastMarker)
-    {
-        lastMarker = 0;
-        int end = LineMarkdownAnalyzer.GetBlockQuotePrefixLength(text);
-        while (end < text.Length)
-        {
-            if (text[end] == '>')
-            {
-                lastMarker = end;
-            }
-            else if (!char.IsWhiteSpace(text[end]))
-            {
-                break;
-            }
-
-            end++;
-        }
-
-        return text[..end];
     }
 
     /// <summary>沿用列表符号和缩进，任务重置为未完成，序号仅对新行递增。</summary>
@@ -199,7 +179,7 @@ internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentMod
 
     /// <summary>
     /// Backspace 智能删除语法符号：
-    /// 当光标位于块级语法前缀后方时，一次删除整个前缀
+    /// 光标位于前缀末尾时移除该前缀，嵌套引用只退出最内层。
     /// </summary>
     private bool HandleBackspaceDeleteSyntax()
     {
@@ -215,6 +195,18 @@ internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentMod
         string text = state.RawText;
         int caretColumn = caretOffset - line.Offset;
 
+        if (state.Type == LineType.BlockQuote)
+        {
+            var quote = LineMarkdownAnalyzer.GetQuotePrefix(text);
+            if (caretColumn != quote.Length)
+            {
+                return false;
+            }
+
+            doc.Remove(line.Offset + quote.LastMarker, quote.Length - quote.LastMarker);
+            return true;
+        }
+
         // 使用正文渲染采用的最终行类型，避免误删代码块中的语法示例。
         int prefixLen = state.Type switch
         {
@@ -223,9 +215,7 @@ internal sealed class MarkdownEditorInput(TextEditor editor, MarkdownDocumentMod
                 => LineMarkdownAnalyzer.GetHeadingPrefixLength(text),
             LineType.BulletList or LineType.OrderedList or LineType.TaskList
                 => LineMarkdownAnalyzer.GetListPrefixLength(text),
-            LineType.BlockQuote
-                => LineMarkdownAnalyzer.GetBlockQuotePrefixLength(text),
-            LineType.CodeBlock => text.Length,
+            LineType.CodeBlock when !state.Fence.HasInfo => text.Length,
             LineType.HorizontalRule
                 => text.TrimEnd().Length,
             _ => 0
