@@ -23,7 +23,13 @@ namespace BiSheng.Editor.Rendering
     public class MarkdownLineTransformer : DocumentColorizingTransformer
     {
         private readonly MarkdownDocumentModel _documentModel;
-        private readonly MarkdownTheme _theme;
+        private MarkdownTheme _theme;
+
+        /// <summary>复用现有转换器，切换主题时保留光标行状态。</summary>
+        internal void SetTheme(MarkdownTheme theme)
+        {
+            _theme = theme;
+        }
 
         /// <summary>当前光标行号（0-based），-1 表示未知</summary>
         private int _currentLineNumber = -1;

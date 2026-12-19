@@ -1,5 +1,4 @@
 ﻿using System.IO;
-using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -9,7 +8,6 @@ using System.Windows.Threading;
 using BiSheng.Editor.Controls.MarkdownEditor.Themes;
 using BiSheng.Editor.Model;
 using ICSharpCode.AvalonEdit;
-using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
 
 namespace BiSheng.Editor.Rendering
@@ -24,20 +22,18 @@ namespace BiSheng.Editor.Rendering
     public class ImageRenderer : VisualLineElementGenerator
     {
         private readonly MarkdownDocumentModel _documentModel;
-        private readonly MarkdownTheme _theme;
+        internal MarkdownTheme Theme { get; set; }
         private readonly IImageResolver? _imageResolver;
 
         /// <summary>当前光标行号（0-based），-1 表示未知；该行不渲染图片</summary>
         private int _currentLineNumber = -1;
 
-        private readonly Dictionary<string, BitmapSource> _imageCache = new();
-        private readonly HashSet<string> _loadingUrls = new();
+        private readonly ImagePreviewCache _imageCache = new();
+        private readonly Dictionary<string, HashSet<VisualLine>> _pending = new();
+        private readonly Dictionary<string, long> _failures = new();
+        private readonly HashSet<string> _deferredRefresh = new(StringComparer.OrdinalIgnoreCase);
+        private CancellationTokenSource _lifetime = new();
         private TextEditor? _textEditor;
-
-        private static readonly HttpClient _httpClient = new()
-        {
-            Timeout = TimeSpan.FromSeconds(10)
-        };
 
         /// <summary>
         /// 构造函数
@@ -49,7 +45,7 @@ namespace BiSheng.Editor.Rendering
             IImageResolver? imageResolver = null)
         {
             _documentModel = documentModel;
-            _theme = theme;
+            Theme = theme;
             _imageResolver = imageResolver;
         }
 
@@ -79,20 +75,20 @@ namespace BiSheng.Editor.Rendering
                 return -1;
             }
 
-            var text = doc.GetText(line.Offset, line.Length);
+            var state = _documentModel.GetLineState(lineIndex);
             int relativeOffset = startOffset - line.Offset;
 
             // 代码块行的标记已被文档模型清空，这里天然不会命中
             int first = -1;
-            foreach (var marker in GetImageMarkers(lineIndex))
+            foreach (var marker in state.InlineMarkers)
             {
-                if (marker.SyntaxStartIndex < relativeOffset)
+                if (marker.Style != InlineStyle.Image || marker.SyntaxStartIndex < relativeOffset)
                 {
                     continue;
                 }
 
                 if ((first < 0 || marker.SyntaxStartIndex < first)
-                    && TryReadImage(text, marker, out _, out _))
+                    && TryReadImage(state.RawText, marker, out _, out _))
                 {
                     first = marker.SyntaxStartIndex;
                 }
@@ -106,42 +102,43 @@ namespace BiSheng.Editor.Rendering
             var doc = CurrentContext.Document;
             var line = doc.GetLineByOffset(offset);
             int lineIndex = line.LineNumber - 1;
-            var text = doc.GetText(line.Offset, line.Length);
+            var state = _documentModel.GetLineState(lineIndex);
             int relativeOffset = offset - line.Offset;
 
-            var marker = GetImageMarkers(lineIndex)
-                .FirstOrDefault(m => m.SyntaxStartIndex == relativeOffset);
-            if (marker == null || !TryReadImage(text, marker, out var altText, out var url))
+            var marker = state.InlineMarkers.Find(m => m.Style == InlineStyle.Image && m.SyntaxStartIndex == relativeOffset);
+            if (marker == null || !TryReadImage(state.RawText, marker, out var altText, out var url))
             {
                 return null;
             }
 
             int elementLength = marker.SyntaxEndIndex - marker.SyntaxStartIndex + 1;
 
-            // 记录图片在文档中的偏移，用于点击时定位光标
-            var imageControl = CreateImageControl(url, altText, offset, elementLength);
-            return new InlineObjectElement(elementLength, imageControl);
-        }
-
-        private IEnumerable<InlineMarker> GetImageMarkers(int lineIndex)
-        {
-            var markers = _documentModel.GetLineState(lineIndex)?.InlineMarkers;
-            if (markers == null)
+            // 同步服务总是按标准 GUID 通知，统一其他设备可能写入的无连字符或大写形式。
+            string imageUrl = url.ToString();
+            if (IsBiShengUri(imageUrl) && Guid.TryParse(ExtractImageId(imageUrl), out var id))
             {
-                return Enumerable.Empty<InlineMarker>();
+                imageUrl = $"bisheng://img/{id}";
             }
 
-            return markers.Where(m => m.Style == InlineStyle.Image);
+            // 记录图片在文档中的偏移，用于点击时定位光标
+            var imageControl = CreateImageControl(imageUrl, altText.ToString(), offset, elementLength);
+            if (imageControl is Border border)
+            {
+                border.Tag = imageUrl;
+            }
+
+            return new InlineObjectElement(elementLength, imageControl);
         }
 
         /// <summary>
         /// 从 Image 标记覆盖的 ![alt](url) 中取出 alt 与 url。
         /// url 为空白时返回 false：刚输入 ![]( ) 还没填地址，不应渲染成「图片不存在」占位
         /// </summary>
-        private static bool TryReadImage(string text, InlineMarker marker, out string altText, out string url)
+        private static bool TryReadImage(string text, InlineMarker marker,
+            out ReadOnlySpan<char> altText, out ReadOnlySpan<char> url)
         {
-            altText = string.Empty;
-            url = string.Empty;
+            altText = default;
+            url = default;
 
             int start = marker.SyntaxStartIndex;
             int end = marker.SyntaxEndIndex;
@@ -157,54 +154,204 @@ namespace BiSheng.Editor.Rendering
                 return false;
             }
 
-            altText = text.Substring(start + 2, closeBracket - start - 2);
-            url = text.Substring(closeBracket + 2, end - closeBracket - 2).Trim();
+            // 探测候选位置时避免分配子串，真正构造图片元素时才转换为字符串。
+            altText = text.AsSpan(start + 2, closeBracket - start - 2);
+            url = text.AsSpan(closeBracket + 2, end - closeBracket - 2).Trim();
             return url.Length > 0;
         }
 
+        /// <summary>请求宽度按 256 像素取整，窗口微调时复用原预览。</summary>
+        private int GetPreviewWidth()
+        {
+            var view = CurrentContext.TextView;
+            double width = view.ActualWidth > 0 ? view.ActualWidth : 1024;
+            double pixels = width * VisualTreeHelper.GetDpi(view).DpiScaleX;
+            return Math.Clamp((int)Math.Ceiling(pixels / 256) * 256, 256, 4096);
+        }
+
+        /// <summary>同一地址只启动一次读取，记录所有等待它的排版行，离屏或已编辑的旧行不会收到结果。</summary>
         private UIElement CreateImageControl(string url, string altText, int docOffset, int elementLength)
         {
-            // 1. 缓存命中 → 直接渲染
-            if (_imageCache.TryGetValue(url, out var cachedBitmap))
+            int width = GetPreviewWidth();
+            var cached = _imageCache.Get(url, width);
+            if (cached != null)
             {
-                return CreateImageBorder(cachedBitmap, docOffset, elementLength);
+                return CreateImageBorder(cached, docOffset, elementLength);
             }
 
-            // 2. HTTP/HTTPS 网络图片
-            if (IsHttpUrl(url))
+            if (_failures.TryGetValue(url, out long retryAfter) && Environment.TickCount64 < retryAfter)
             {
-                if (!_loadingUrls.Contains(url))
+                return CreatePlaceholderControl(altText, url, "无法加载图片", docOffset, elementLength);
+            }
+
+            var line = CurrentContext.VisualLine;
+            if (_pending.TryGetValue(url, out var lines))
+            {
+                lines.RemoveWhere(item => item.IsDisposed);
+                lines.Add(line);
+            }
+            else
+            {
+                string path = url;
+                if (IsBiShengUri(url))
                 {
-                    _loadingUrls.Add(url);
-                    LoadNetworkImageAsync(url);
+                    var local = _imageResolver?.ResolveLocalPath(url);
+                    if (local == null)
+                    {
+                        return CreateBiShengImageControl(url, altText, docOffset, elementLength);
+                    }
+
+                    path = local;
                 }
 
-                return CreatePlaceholderControl(altText, url, "加载中...", docOffset, elementLength);
+                lines = new HashSet<VisualLine> { line };
+                _pending.Add(url, lines);
+                _ = LoadPreviewAsync(CurrentContext.TextView, url, path, width, lines, _lifetime.Token);
             }
 
-            // 3. bisheng:// 自定义 URI → 通过 IImageResolver 解析
-            if (IsBiShengUri(url))
+            return CreatePlaceholderControl(altText, url, "加载中...", docOffset, elementLength);
+        }
+
+        /// <summary>在排版结束后回到所属视图的调度器，避免在构造行时重入重绘。</summary>
+        private async Task LoadPreviewAsync(TextView view, string url, string path, int width,
+            HashSet<VisualLine> lines, CancellationToken token)
+        {
+            BitmapSource? bitmap = null;
+            try
             {
-                return CreateBiShengImageControl(url, altText, docOffset, elementLength);
+                bitmap = await ImagePreviewLoader.LoadAsync(path, width, token).ConfigureAwait(false);
             }
-
-            // 4. 本地文件路径
-            if (IsLocalPath(url) && File.Exists(url))
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                try
+                return;
+            }
+            catch (Exception ex)
+            {
+                // 不把图片路径或带查询串的网络地址写入日志。
+                System.Diagnostics.Trace.TraceWarning("图片预览加载失败：{0}", ex.GetType().Name);
+            }
+
+            if (token.IsCancellationRequested || view.Dispatcher.HasShutdownStarted)
+            {
+                return;
+            }
+
+            _ = view.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                // 同步写回可能已经为同一个 URL 启动了新请求，旧请求不能清除新请求的等待行。
+                if (token.IsCancellationRequested || !_pending.TryGetValue(url, out var current)
+                    || !ReferenceEquals(current, lines))
                 {
-                    var bitmap = LoadLocalImage(url);
-                    _imageCache[url] = bitmap;
-                    return CreateImageBorder(bitmap, docOffset, elementLength);
+                    return;
                 }
-                catch
+
+                _pending.Remove(url);
+                if (bitmap != null)
                 {
-                    return CreatePlaceholderControl(altText, url, "无法加载图片", docOffset, elementLength);
+                    _failures.Remove(url);
+                    _imageCache.Put(url, width, bitmap);
+                }
+                else
+                {
+                    // 短时间保留失败状态，避免绘制错误占位符时立即发起相同的请求。
+                    if (_failures.Count >= 128)
+                    {
+                        _failures.Clear();
+                    }
+
+                    _failures[url] = Environment.TickCount64 + 30000;
+                }
+
+                foreach (var line in lines)
+                {
+                    if (!line.IsDisposed)
+                    {
+                        view.Redraw(line);
+                    }
+                }
+            }));
+        }
+
+        /// <summary>笔记切换、控件卸载或解析器替换后，取消旧请求，保留可复用的已解码图片。</summary>
+        internal void CancelPending()
+        {
+            if (_textEditor != null)
+            {
+                _textEditor.TextArea.TextView.VisualLinesChanged -= OnLayoutReady;
+            }
+
+            _deferredRefresh.Clear();
+            _failures.Clear();
+            if (_pending.Count == 0)
+            {
+                return;
+            }
+
+            _lifetime.Cancel();
+            _lifetime.Dispose();
+            _lifetime = new CancellationTokenSource();
+            _pending.Clear();
+        }
+
+        /// <summary>同步下载完成时，仅通知当前编辑器中实际引用该图片的可见行。</summary>
+        internal void RefreshImage(string uri)
+        {
+            _pending.Remove(uri);
+            _imageCache.Remove(uri);
+            _failures.Remove(uri);
+            var view = _textEditor?.TextArea.TextView;
+            if (view == null)
+            {
+                return;
+            }
+
+            _deferredRefresh.Add(uri);
+            RefreshVisibleImages(view);
+        }
+
+        /// <summary>上一次重绘使可见行列表失效时，合并后续通知并等待排版完成。</summary>
+        private void RefreshVisibleImages(TextView view)
+        {
+            if (_deferredRefresh.Count == 0)
+            {
+                return;
+            }
+
+            if (!view.VisualLinesValid)
+            {
+                view.VisualLinesChanged -= OnLayoutReady;
+                view.VisualLinesChanged += OnLayoutReady;
+                return;
+            }
+
+            foreach (var line in view.VisualLines)
+            {
+                if (line.IsDisposed)
+                {
+                    continue;
+                }
+
+                foreach (var element in line.Elements.OfType<InlineObjectElement>())
+                {
+                    if (element.Element is Border { Tag: string url } && _deferredRefresh.Contains(url))
+                    {
+                        view.Redraw(line);
+                        break;
+                    }
                 }
             }
 
-            // 5. 未知 / 不存在
-            return CreatePlaceholderControl(altText, url, "图片不存在", docOffset, elementLength);
+            _deferredRefresh.Clear();
+        }
+
+        /// <summary>脱离布局回调后再重绘，避免在 AvalonEdit 构造行时释放该行。</summary>
+        private void OnLayoutReady(object? sender, EventArgs e)
+        {
+            if (sender is TextView view)
+            {
+                view.VisualLinesChanged -= OnLayoutReady;
+                view.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => RefreshVisibleImages(view)));
+            }
         }
 
         // ==========================================================
@@ -223,23 +370,7 @@ namespace BiSheng.Editor.Rendering
                     "图片解析器未配置", docOffset, elementLength);
             }
 
-            // 尝试解析为本地路径
-            var localPath = _imageResolver.ResolveLocalPath(uri);
-            if (localPath != null && File.Exists(localPath))
-            {
-                try
-                {
-                    var bitmap = LoadLocalImage(localPath);
-                    _imageCache[uri] = bitmap;
-                    return CreateImageBorder(bitmap, docOffset, elementLength);
-                }
-                catch
-                {
-                    // 文件存在但加载失败，标记为不可用
-                }
-            }
-
-            // 检查状态
+            // 本地未命中时由宿主负责下载。
             var status = _imageResolver.GetStatus(uri);
             switch (status)
             {
@@ -273,7 +404,10 @@ namespace BiSheng.Editor.Rendering
         public static string? ExtractImageId(string uri)
         {
             const string prefix = "bisheng://img/";
-            if (!uri.StartsWith(prefix)) return null;
+            if (!uri.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return null;
+            }
             var id = uri.Substring(prefix.Length);
             return string.IsNullOrWhiteSpace(id) ? null : id;
         }
@@ -284,14 +418,10 @@ namespace BiSheng.Editor.Rendering
 
         private Border CreateImageBorder(BitmapSource bitmap, int docOffset, int elementLength)
         {
-            // 获取编辑器可用宽度（减去左右边距）
-            double availableWidth = (_textEditor?.ActualWidth ?? 600) - 40;
-
-            // 图片原始宽度（DPI 无关，WPF 中 PixelWidth 即为逻辑像素）
-            double imgWidth = bitmap.PixelWidth;
-
-            // 小图原样展示，大图缩放到可用宽度
-            double displayMaxWidth = imgWidth <= availableWidth ? imgWidth : availableWidth;
+            // 以实际文本视口为准，排版尚未完成时避免负宽度。
+            double viewport = CurrentContext.TextView.ActualWidth;
+            double displayMaxWidth = viewport > 0 ? Math.Max(1, viewport - 18) : bitmap.PixelWidth;
+            displayMaxWidth = Math.Min(displayMaxWidth, bitmap.PixelWidth);
 
             var image = new System.Windows.Controls.Image
             {
@@ -305,7 +435,7 @@ namespace BiSheng.Editor.Rendering
             var border = new Border
             {
                 Child = image,
-                BorderBrush = _theme.CodeBlockBorder,
+                BorderBrush = Theme.CodeBlockBorder,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(4),
                 Margin = new Thickness(4, 2, 4, 2),
@@ -325,24 +455,24 @@ namespace BiSheng.Editor.Rendering
             stack.Children.Add(new TextBlock
             {
                 Text = string.IsNullOrEmpty(altText) ? url : altText,
-                Foreground = _theme.LinkColor,
+                Foreground = Theme.LinkColor,
                 FontStyle = FontStyles.Italic,
-                FontSize = _theme.BaseFontSize * 0.9,
+                FontSize = Theme.BaseFontSize * 0.9,
                 Margin = new Thickness(4, 2, 4, 0)
             });
             stack.Children.Add(new TextBlock
             {
                 Text = hint,
                 Foreground = new SolidColorBrush(Color.FromRgb(160, 160, 160)),
-                FontSize = _theme.BaseFontSize * 0.75,
+                FontSize = Theme.BaseFontSize * 0.75,
                 Margin = new Thickness(4, 0, 4, 2)
             });
 
             var border = new Border
             {
                 Child = stack,
-                Background = _theme.InlineCodeBackground,
-                BorderBrush = _theme.CodeBlockBorder,
+                Background = Theme.InlineCodeBackground,
+                BorderBrush = Theme.CodeBlockBorder,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(8, 4, 8, 4),
@@ -365,16 +495,16 @@ namespace BiSheng.Editor.Rendering
             stack.Children.Add(new TextBlock
             {
                 Text = string.IsNullOrEmpty(altText) ? uri : altText,
-                Foreground = _theme.LinkColor,
+                Foreground = Theme.LinkColor,
                 FontStyle = FontStyles.Italic,
-                FontSize = _theme.BaseFontSize * 0.9,
+                FontSize = Theme.BaseFontSize * 0.9,
                 Margin = new Thickness(4, 2, 4, 0)
             });
             stack.Children.Add(new TextBlock
             {
                 Text = hint,
                 Foreground = new SolidColorBrush(Color.FromRgb(160, 160, 160)),
-                FontSize = _theme.BaseFontSize * 0.75,
+                FontSize = Theme.BaseFontSize * 0.75,
                 Margin = new Thickness(4, 0, 4, 2)
             });
 
@@ -382,7 +512,7 @@ namespace BiSheng.Editor.Rendering
             var retryBtn = new Button
             {
                 Content = "重新加载",
-                FontSize = _theme.BaseFontSize * 0.75,
+                FontSize = Theme.BaseFontSize * 0.75,
                 Padding = new Thickness(8, 2, 8, 2),
                 Margin = new Thickness(4, 2, 4, 2),
                 Background = new SolidColorBrush(Color.FromRgb(0, 120, 212)),
@@ -401,8 +531,8 @@ namespace BiSheng.Editor.Rendering
             var border = new Border
             {
                 Child = stack,
-                Background = _theme.InlineCodeBackground,
-                BorderBrush = _theme.CodeBlockBorder,
+                Background = Theme.InlineCodeBackground,
+                BorderBrush = Theme.CodeBlockBorder,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(8, 4, 8, 4),
@@ -422,7 +552,10 @@ namespace BiSheng.Editor.Rendering
         {
             element.PreviewMouseLeftButtonDown += (s, e) =>
             {
-                if (_textEditor == null) return;
+                if (_textEditor == null)
+                {
+                    return;
+                }
 
                 // 将光标放置到图片语法结束之后
                 int afterImage = docOffset + elementLength;
@@ -431,87 +564,6 @@ namespace BiSheng.Editor.Rendering
                 _textEditor.Focus();
                 e.Handled = true;
             };
-        }
-
-        // ==========================================================
-        //  图片加载
-        // ==========================================================
-
-        private BitmapSource LoadLocalImage(string path)
-        {
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.UriSource = new Uri(path, UriKind.Absolute);
-            // 不设置 DecodePixelWidth，保留原始尺寸以便判断是否需要缩放
-            bitmap.EndInit();
-            bitmap.Freeze();
-            return bitmap;
-        }
-
-        private async void LoadNetworkImageAsync(string url)
-        {
-            try
-            {
-                var bytes = await _httpClient.GetByteArrayAsync(url);
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.StreamSource = new MemoryStream(bytes);
-                bitmap.EndInit();
-                bitmap.Freeze();
-
-                _imageCache[url] = bitmap;
-                _loadingUrls.Remove(url);
-
-                Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    foreach (Window window in Application.Current.Windows)
-                    {
-                        if (window.IsLoaded)
-                        {
-                            foreach (var editor in FindVisualChildren<TextEditor>(window))
-                            {
-                                editor.TextArea.TextView.Redraw();
-                            }
-                        }
-                    }
-                }), DispatcherPriority.Background);
-            }
-            catch
-            {
-                _loadingUrls.Remove(url);
-            }
-        }
-
-        // ==========================================================
-        //  URL 判断辅助方法
-        // ==========================================================
-
-        private static bool IsLocalPath(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path)) return false;
-            if (path.StartsWith("http://") || path.StartsWith("https://")) return false;
-            if (IsBiShengUri(path)) return false;
-            return true;
-        }
-
-        private static bool IsHttpUrl(string url)
-        {
-            return url.StartsWith("http://") || url.StartsWith("https://");
-        }
-
-        private static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent) where T : DependencyObject
-        {
-            if (parent == null) yield break;
-            int count = VisualTreeHelper.GetChildrenCount(parent);
-            for (int i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(parent, i);
-                if (child is T match) yield return match;
-                foreach (var descendant in FindVisualChildren<T>(child))
-                    yield return descendant;
-            }
         }
     }
 }

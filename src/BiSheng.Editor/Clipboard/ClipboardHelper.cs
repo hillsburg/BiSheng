@@ -12,6 +12,9 @@ namespace BiSheng.Editor.Clipboard
     /// </summary>
     public static class ClipboardHelper
     {
+        /// <summary>超过此大小的粘贴图片尝试缩小并重新编码为 PNG。</summary>
+        private const long MaxImageBytes = 10 * 1024 * 1024;
+
         /// <summary>
         /// 复制文本到剪贴板（同时提供纯文本和 HTML 格式）
         /// </summary>
@@ -78,16 +81,17 @@ namespace BiSheng.Editor.Clipboard
         /// <param name="fileName">可选的文件名（不含路径），如 "{uuid}.png"。为 null 则自动生成时间戳文件名</param>
         public static string? GetImageFromClipboard(string saveDirectory, string? fileName = null)
         {
-            if (!Directory.Exists(saveDirectory))
-                Directory.CreateDirectory(saveDirectory);
-
             fileName ??= $"image_{DateTime.Now:yyyyMMdd_HHmmss}.png";
-            string filePath = Path.Combine(saveDirectory, fileName);
+            string filePath = Path.Combine(saveDirectory, Path.ChangeExtension(fileName, ".png"));
 
             try
             {
+                Directory.CreateDirectory(saveDirectory);
                 var dataObj = System.Windows.Clipboard.GetDataObject();
-                if (dataObj == null) return null;
+                if (dataObj == null)
+                {
+                    return null;
+                }
 
                 // 优先级 1：PNG 格式（无损，浏览器/截屏工具常用）
                 if (dataObj.GetDataPresent("PNG", false))
@@ -96,9 +100,12 @@ namespace BiSheng.Editor.Clipboard
                     if (pngStream != null && pngStream.Length > 0)
                     {
                         pngStream.Position = 0;
-                        using var fs = new FileStream(filePath, FileMode.Create);
-                        pngStream.CopyTo(fs);
-                        return filePath;
+                        using (var fs = new FileStream(filePath, FileMode.Create))
+                        {
+                            pngStream.CopyTo(fs);
+                        }
+
+                        return CompressImage(filePath, MaxImageBytes);
                     }
                 }
 
@@ -114,7 +121,7 @@ namespace BiSheng.Editor.Clipboard
                         if (bitmap != null)
                         {
                             SaveBitmapToFile(bitmap, filePath);
-                            return filePath;
+                            return CompressImage(filePath, MaxImageBytes);
                         }
                     }
                 }
@@ -126,7 +133,7 @@ namespace BiSheng.Editor.Clipboard
                     if (bitmapSource != null && bitmapSource.PixelWidth > 0 && bitmapSource.PixelHeight > 0)
                     {
                         SaveBitmapToFile(bitmapSource, filePath);
-                        return filePath;
+                        return CompressImage(filePath, MaxImageBytes);
                     }
                 }
 
@@ -134,13 +141,11 @@ namespace BiSheng.Editor.Clipboard
                 if (System.Windows.Clipboard.ContainsFileDropList())
                 {
                     var files = System.Windows.Clipboard.GetFileDropList();
-                    foreach (string file in files)
+                    foreach (string? file in files)
                     {
-                        var ext = Path.GetExtension(file).ToLowerInvariant();
-                        if (ext is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".webp")
+                        if (file != null && ImportImageFile(file, filePath) is string saved)
                         {
-                            File.Copy(file, filePath, true);
-                            return filePath;
+                            return saved;
                         }
                     }
                 }
@@ -242,14 +247,51 @@ namespace BiSheng.Editor.Clipboard
             encoder.Save(stream);
         }
 
-        /// <summary>
-        /// 压缩图片文件：通过降低分辨率重编码，使文件大小不超过目标大小
-        /// 返回压缩后的文件路径（覆盖原文件）
-        /// </summary>
+        /// <summary>导入文件列表中的图片。直接复制时保留源格式，仅重编码成功才使用 PNG 扩展名。</summary>
+        public static string? ImportImageFile(string source, string destination)
+        {
+            var extension = Path.GetExtension(source).ToLowerInvariant();
+            if (extension is not (".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".webp"))
+            {
+                return null;
+            }
+
+            // 只读取用户选择的原文件，所有写入都发生在宿主指定的图片目录。
+            var compressed = TryCompressToPng(source, MaxImageBytes);
+            if (compressed != null)
+            {
+                var png = Path.ChangeExtension(destination, ".png");
+                File.WriteAllBytes(png, compressed);
+                return png;
+            }
+
+            var path = Path.ChangeExtension(destination, extension);
+            File.Copy(source, path, overwrite: false);
+            return path;
+        }
+
+        /// <summary>对刚保存的 PNG 截图尝试原位压缩，小图片无需解码。</summary>
         public static string CompressImage(string filePath, long maxBytes)
+        {
+            var compressed = TryCompressToPng(filePath, maxBytes);
+            if (compressed != null)
+            {
+                File.WriteAllBytes(filePath, compressed);
+            }
+
+            return filePath;
+        }
+
+        /// <summary>仅在文件超限且压缩结果达标时返回 PNG 数据，解码失败时保留原格式。</summary>
+        private static byte[]? TryCompressToPng(string filePath, long maxBytes)
         {
             try
             {
+                if (new FileInfo(filePath).Length <= maxBytes)
+                {
+                    return null;
+                }
+
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
@@ -257,14 +299,10 @@ namespace BiSheng.Editor.Clipboard
                 bitmap.EndInit();
 
                 // 逐步降低分辨率直到文件大小达标
-                int targetWidth = bitmap.PixelWidth;
-                int targetHeight = bitmap.PixelHeight;
-                byte[]? compressedBytes = null;
-
                 for (double scale = 0.8; scale >= 0.1; scale -= 0.1)
                 {
-                    targetWidth = (int)(bitmap.PixelWidth * scale);
-                    targetHeight = (int)(bitmap.PixelHeight * scale);
+                    int targetWidth = Math.Max(1, (int)(bitmap.PixelWidth * scale));
+                    int targetHeight = Math.Max(1, (int)(bitmap.PixelHeight * scale));
 
                     var rtb = new RenderTargetBitmap(
                         targetWidth, targetHeight,
@@ -282,15 +320,10 @@ namespace BiSheng.Editor.Clipboard
                     encoder.Frames.Add(BitmapFrame.Create(rtb));
                     using var ms = new MemoryStream();
                     encoder.Save(ms);
-                    compressedBytes = ms.ToArray();
-
-                    if (compressedBytes.Length <= maxBytes)
-                        break;
-                }
-
-                if (compressedBytes != null && compressedBytes.Length <= maxBytes)
-                {
-                    File.WriteAllBytes(filePath, compressedBytes);
+                    if (ms.Length <= maxBytes)
+                    {
+                        return ms.ToArray();
+                    }
                 }
             }
             catch
@@ -298,7 +331,7 @@ namespace BiSheng.Editor.Clipboard
                 // 压缩失败，保留原文件
             }
 
-            return filePath;
+            return null;
         }
 
         /// <summary>

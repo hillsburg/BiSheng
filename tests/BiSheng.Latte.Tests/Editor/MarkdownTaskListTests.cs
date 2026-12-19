@@ -24,6 +24,8 @@ public sealed class MarkdownTaskListTests
         control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
         VerifyEditorReload(control);
         var editor = control.TextEditor;
+        VerifyReadOnlyCopy(editor);
+        VerifyResolverChange(control);
         VerifyToggleAndUndo(editor);
         VerifyEditingKeys(editor);
         VerifyThemeAndFontSize(control);
@@ -49,6 +51,59 @@ public sealed class MarkdownTaskListTests
         Assert.Equal(backgrounds, view.BackgroundRenderers);
         Assert.Equal(generators, view.ElementGenerators);
         Assert.Equal(20, control.TextEditor.FontSize);
+    }
+
+    /// <summary>只读模式阻止语法删除，复制仍提供 Markdown 原文和带片段头的 HTML，测试不写系统剪贴板。</summary>
+    private static void VerifyReadOnlyCopy(TextEditor editor)
+    {
+        using var source = new HwndSource(new HwndSourceParameters("ReadOnlyCopy"));
+        editor.Text = "# 标题\r\n**正文**";
+        editor.IsReadOnly = true;
+        editor.CaretOffset = 2;
+        PressKey(editor, source, Key.Back, handledByMarkdown: false);
+        Assert.StartsWith("# 标题", editor.Text);
+
+        editor.SelectAll();
+        var area = editor.TextArea;
+        var data = area.Selection.CreateDataObject(area);
+        area.RaiseEvent(new DataObjectCopyingEventArgs(data, false));
+        Assert.Equal(editor.Text, data.GetText());
+        var html = data.GetText(TextDataFormat.Html);
+        Assert.Contains("StartFragment:", html);
+        Assert.Contains("<h1>标题</h1>", html);
+        Assert.Contains("<strong>正文</strong>", html);
+        editor.IsReadOnly = false;
+    }
+
+    /// <summary>更换解析器时即使光标未移动，当前行也应保持可编辑的图片源码。</summary>
+    private static void VerifyResolverChange(MarkdownEditorControl control)
+    {
+        control.Text = "![图](bisheng://img/示例)\n正文";
+        var editor = control.TextEditor;
+        editor.CaretOffset = 2;
+        var view = editor.TextArea.TextView;
+        var generators = view.ElementGenerators;
+        int imageIndex = generators.IndexOf(Assert.Single(generators.OfType<ImageRenderer>()));
+        control.ImageResolver = new OfflineResolver();
+        Assert.Equal(imageIndex, generators.IndexOf(Assert.Single(generators.OfType<ImageRenderer>())));
+        var line = editor.Document.GetLineByNumber(1);
+        Assert.Empty(view.GetOrConstructVisualLine(line).Elements.OfType<InlineObjectElement>());
+        editor.CaretOffset = editor.Document.TextLength;
+        Assert.Single(view.GetOrConstructVisualLine(line).Elements.OfType<InlineObjectElement>());
+        control.ImageResolver = null;
+        Assert.Equal(imageIndex, generators.IndexOf(Assert.Single(generators.OfType<ImageRenderer>())));
+    }
+
+    /// <summary>只提供离线占位状态，避免测试产生真实下载。</summary>
+    private sealed class OfflineResolver : IImageResolver
+    {
+        public string? ResolveLocalPath(string uri) => null;
+
+        public ImageResolveStatus GetStatus(string uri) => ImageResolveStatus.Unavailable;
+
+        public void RequestDownload(string uri)
+        {
+        }
     }
 
     /// <summary>切换状态只改一个字符，保留选区并可撤销；围栏内的示例保持源码。</summary>

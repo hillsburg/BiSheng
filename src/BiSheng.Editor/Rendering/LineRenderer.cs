@@ -15,7 +15,13 @@ namespace BiSheng.Editor.Rendering
     public class LineBackgroundRenderer : IBackgroundRenderer
     {
         private readonly MarkdownDocumentModel _documentModel;
-        private readonly MarkdownTheme _theme;
+        private MarkdownTheme _theme;
+
+        /// <summary>下次绘制直接使用新主题，避免重复注册背景渲染器。</summary>
+        internal void SetTheme(MarkdownTheme theme)
+        {
+            _theme = theme;
+        }
         private int _currentLineNumber = -1;
 
         /// <summary>列表标记与正文左缘的水平间隙（像素）</summary>

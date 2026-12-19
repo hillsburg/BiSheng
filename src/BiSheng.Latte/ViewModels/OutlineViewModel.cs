@@ -1,10 +1,12 @@
 ﻿using System.Collections.ObjectModel;
 using BiSheng.Latte.Models;
+using BiSheng.Editor.Model;
+using BiSheng.Editor.Parsing;
 using ICSharpCode.AvalonEdit.Document;
 
 namespace BiSheng.Latte.ViewModels;
 
-/// <summary>解析标题快照，并根据文档锚点增量更新当前笔记的大纲。</summary>
+/// <summary>根据编辑器标题索引和文档锚点增量更新当前笔记的大纲。</summary>
 public class OutlineViewModel
 {
     private TextDocument? _document;
@@ -12,46 +14,6 @@ public class OutlineViewModel
 
     /// <summary>大纲树根节点</summary>
     public ObservableCollection<OutlineItem> Items { get; } = new();
-
-    /// <summary>在线程池解析标题，避免阻塞 UI</summary>
-    internal static List<OutlineHeading> ParseFlatHeadings(string? markdown)
-    {
-        var flatItems = new List<OutlineHeading>();
-        if (string.IsNullOrEmpty(markdown))
-        {
-            return flatItems;
-        }
-
-        var lineNumber = 1;
-        ReadOnlySpan<char> remaining = markdown.AsSpan();
-        while (remaining.Length > 0)
-        {
-            int newline = remaining.IndexOfAny('\r', '\n');
-            var line = newline >= 0 ? remaining[..newline] : remaining;
-            var title = GetHeadingTitle(line, out int level);
-            if (!title.IsEmpty)
-            {
-                flatItems.Add(new OutlineHeading(lineNumber, level, title.ToString()));
-            }
-
-            if (newline < 0)
-            {
-                break;
-            }
-
-            // 换行计数遵循 TextDocument，保证混合 CRLF、LF 和 CR 的笔记也能准确定位。
-            int next = newline + 1;
-            if (remaining[newline] == '\r' && next < remaining.Length && remaining[next] == '\n')
-            {
-                next++;
-            }
-
-            remaining = remaining[next..];
-            lineNumber++;
-        }
-
-        return flatItems;
-    }
 
     /// <summary>切换或关闭笔记时丢弃旧节点及锚点，同一个编辑器文档可能被下篇笔记复用。</summary>
     public void Reset()
@@ -65,7 +27,7 @@ public class OutlineViewModel
     }
 
     /// <summary>在 UI 线程将当前文档的标题快照同步到大纲，复用锚点仍在对应标题行的节点。</summary>
-    internal void ApplyHeadings(TextDocument document, IReadOnlyList<OutlineHeading> flatItems)
+    internal void ApplyHeadings(TextDocument document, IEnumerable<MarkdownHeading> flatItems)
     {
         if (!ReferenceEquals(_document, document))
         {
@@ -84,7 +46,7 @@ public class OutlineViewModel
             {
                 var line = document.GetLineByNumber(heading.LineNumber);
                 // 锚点放在首个 # 之后，保证整行删除时它随原位置消失。
-                item = new OutlineItem(document.CreateAnchor(line.Offset + 1), heading);
+                item = new OutlineItem(document.CreateAnchor(line.Offset + heading.Indent + 1), heading);
             }
             else
             {
@@ -119,7 +81,7 @@ public class OutlineViewModel
         ApplyTree(roots, parents, children);
     }
 
-    /// <summary>根据实时锚点定位标题，等待后台刷新期间也能跳到文档中的正确位置。</summary>
+    /// <summary>根据实时锚点定位标题，等待大纲刷新期间也能跳到文档中的正确位置。</summary>
     internal DocumentLine? FindHeadingLine(TextDocument document, OutlineItem item)
     {
         if (!ReferenceEquals(document, _document) || !_parents.ContainsKey(item) || item.Anchor.IsDeleted)
@@ -244,14 +206,7 @@ public class OutlineViewModel
     /// <summary>返回标题正文，同时识别级别；导航和后台解析使用同一规则。</summary>
     private static ReadOnlySpan<char> GetHeadingTitle(ReadOnlySpan<char> line, out int level)
     {
-        level = 0;
-        while (level < line.Length && level < 6 && line[level] == '#')
-        {
-            level++;
-        }
-
-        return level > 0 && level < line.Length && line[level] == ' '
-            ? line[(level + 1)..].Trim()
-            : default;
+        level = LineMarkdownAnalyzer.GetHeadingLevel(line, out int prefix);
+        return level > 0 ? line[prefix..].TrimEnd() : default;
     }
 }

@@ -41,8 +41,8 @@
 
         // ===== 增量更新缓存：只由行文本决定，行未编辑时跨按键复用 =====
 
-        /// <summary>是否为 ``` 栅栏行（代码块配对的唯一依据）</summary>
-        internal bool IsFence { get; set; }
+        /// <summary>缓存候选围栏，是否为结束行由当前打开的围栏决定。</summary>
+        internal Parsing.CodeFence Fence { get; set; }
 
         /// <summary>正则分析结果是否已缓存；位于代码块内的行在离开代码块前不做正则分析</summary>
         internal bool IsAnalyzed { get; set; }

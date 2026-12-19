@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using System.Windows;
+using BiSheng.Editor.Model;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ICSharpCode.AvalonEdit.Document;
 
@@ -37,13 +38,10 @@ public partial class OutlineItem : ObservableObject
     public ObservableCollection<OutlineItem> Children { get; } = new();
 
     /// <summary>为当前笔记中的标题创建可绑定的大纲节点。</summary>
-    internal OutlineItem(TextAnchor anchor, OutlineHeading heading)
+    internal OutlineItem(TextAnchor anchor, MarkdownHeading heading)
     {
         Anchor = anchor;
         _title = heading.Title;
         _level = heading.Level;
     }
 }
-
-/// <summary>后台解析得到的标题快照，行号从 1 开始，与 AvalonEdit 一致。</summary>
-internal readonly record struct OutlineHeading(int LineNumber, int Level, string Title);

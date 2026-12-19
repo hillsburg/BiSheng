@@ -28,6 +28,42 @@ public static class LatteAppPaths
     /// <summary>笔记图片目录</summary>
     public static string ImagesDirectory => Path.Combine(Root, "images");
 
+    /// <summary>按图片 ID 查找本地文件。粘贴默认使用 PNG，其他设备同步的图片可能有不同扩展名。</summary>
+    internal static string? FindImage(string imageId)
+    {
+        if (!Guid.TryParse(imageId, out var id))
+        {
+            return null;
+        }
+
+        var directory = ImagesDirectory;
+        var pngPath = Path.Combine(directory, $"{id}.png");
+        if (File.Exists(pngPath))
+        {
+            return pngPath;
+        }
+
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        // 兼容无连字符的旧文件名，不把同名的临时文件或备份当作图片上传。
+        foreach (var name in new[] { id.ToString(), id.ToString("N") })
+        {
+            foreach (var path in Directory.EnumerateFiles(directory, $"{name}.*"))
+            {
+                if (string.Equals(Path.GetFileNameWithoutExtension(path), name, StringComparison.OrdinalIgnoreCase)
+                    && Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".webp")
+                {
+                    return path;
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>应用日志目录</summary>
     public static string LogDirectory => Path.Combine(Root, "log");
 
