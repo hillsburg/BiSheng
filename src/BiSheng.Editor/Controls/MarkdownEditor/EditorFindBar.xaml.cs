@@ -11,6 +11,9 @@ namespace BiSheng.Editor.Controls.MarkdownEditor;
 internal partial class EditorFindBar : UserControl
 {
     private readonly List<int> _matches = new();
+    private readonly List<int> _editedMatches = new();
+    private DocumentChangeEventArgs? _pendingChange;
+    private bool _multipleChanges;
     private TextEditor _editor = null!;
     private MarkdownFolding _folding = null!;
 
@@ -27,7 +30,8 @@ internal partial class EditorFindBar : UserControl
         Query.TextChanged += (_, _) => Refresh(select: true);
         CaseSensitive.Checked += (_, _) => Refresh(select: true);
         CaseSensitive.Unchecked += (_, _) => Refresh(select: true);
-        editor.Document.UpdateFinished += (_, _) => Refresh(select: false);
+        editor.Document.Changed += TrackChange;
+        editor.Document.UpdateFinished += ApplyChanges;
     }
 
     /// <summary>保留 Ctrl+Shift+F 给宿主的跨笔记搜索，查找栏打开时才处理导航键。</summary>
@@ -100,7 +104,83 @@ internal partial class EditorFindBar : UserControl
         _matches.Clear();
     }
 
-    /// <summary>只在查找条件或文档内容变化时重建非重叠匹配，导航不再扫描全文。</summary>
+    /// <summary>一次撤销或批量缩进可能产生多处不同坐标的编辑，等事务结束后统一处理。</summary>
+    private void TrackChange(object? sender, DocumentChangeEventArgs change)
+    {
+        if (Visibility == Visibility.Visible && Query.Text.Length != 0)
+        {
+            _multipleChanges |= _pendingChange != null;
+            _pendingChange = change;
+        }
+    }
+
+    /// <summary>单行查询只重搜受影响的完整行。整行起点保证重复文本的非重叠匹配与全量搜索一致。</summary>
+    private void ApplyChanges(object? sender, EventArgs e)
+    {
+        var change = _pendingChange;
+        bool fullScan = _multipleChanges;
+        _pendingChange = null;
+        _multipleChanges = false;
+        if (change == null || Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        string query = Query.Text;
+        if (query.Length == 0)
+        {
+            return;
+        }
+
+        if (fullScan || query.AsSpan().ContainsAny('\r', '\n'))
+        {
+            Refresh(select: false);
+            return;
+        }
+
+        var document = _editor.Document;
+        int start = document.GetLineByOffset(change.Offset).Offset;
+        var last = document.GetLineByOffset(change.Offset + change.InsertionLength);
+        // 包含行分隔符，兼容在 CR 与 LF 之间插入文字或把它们重新合并。
+        int end = last.Offset + last.TotalLength;
+        // 整篇替换或文档只有一行时，直接复用主列表，避免临时保存全部匹配。
+        if (start == 0 && end == document.TextLength)
+        {
+            Refresh(select: false);
+            return;
+        }
+
+        int delta = change.InsertionLength - change.RemovalLength;
+        int firstIndex = LowerBound(start);
+        int afterIndex = LowerBound(end - delta);
+        _matches.RemoveRange(firstIndex, afterIndex - firstIndex);
+        if (delta != 0)
+        {
+            for (int i = firstIndex; i < _matches.Count; i++)
+            {
+                _matches[i] += delta;
+            }
+        }
+
+        _editedMatches.Clear();
+        FindMatches(document.GetText(start, end - start), query, start, _editedMatches);
+        _matches.InsertRange(firstIndex, _editedMatches);
+        Counter.Text = $"{_matches.Count} 处";
+    }
+
+    /// <summary>全量搜索和局部搜索共用相同的字面量比较及非重叠规则。</summary>
+    private void FindMatches(string text, string query, int start, List<int> results)
+    {
+        var comparison = CaseSensitive.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        int offset = 0;
+        while ((offset = text.IndexOf(query, offset, comparison)) >= 0)
+        {
+            results.Add(start + offset);
+            offset += query.Length;
+        }
+    }
+
+    /// <summary>查找条件变化或多处编辑时重建匹配，导航不再扫描全文。</summary>
     private void Refresh(bool select)
     {
         if (Visibility != Visibility.Visible)
@@ -112,14 +192,7 @@ internal partial class EditorFindBar : UserControl
         string query = Query.Text;
         if (query.Length != 0)
         {
-            string text = _editor.Document.Text;
-            var comparison = CaseSensitive.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-            int offset = 0;
-            while ((offset = text.IndexOf(query, offset, comparison)) >= 0)
-            {
-                _matches.Add(offset);
-                offset += query.Length;
-            }
+            FindMatches(_editor.Document.Text, query, 0, _matches);
         }
 
         if (select && _matches.Count > 0)
@@ -153,11 +226,14 @@ internal partial class EditorFindBar : UserControl
         SelectMatch(previous ? index - 1 : index);
     }
 
-    private void SelectAtOrAfter(int offset)
+    /// <summary>查找首个大于或等于给定偏移的匹配位置。</summary>
+    private int LowerBound(int offset)
     {
         int index = _matches.BinarySearch(offset);
-        SelectMatch(index < 0 ? ~index : index);
+        return index < 0 ? ~index : index;
     }
+
+    private void SelectAtOrAfter(int offset) => SelectMatch(LowerBound(offset));
 
     /// <summary>展开所有遮住匹配文字的标题，再滚动到结果，保持输入焦点在查找栏。</summary>
     private void SelectMatch(int index)

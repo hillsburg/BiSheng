@@ -80,6 +80,14 @@ public sealed class MarkdownRenderingTests
             Assert.Same(Brushes.Transparent, line.Elements.First().TextRunProperties.ForegroundBrush);
         }
 
+        // 主题替换后重新排版标记，不能复用旧字号的字形。
+        var theme = MarkdownTheme.Dark;
+        theme.BaseFontSize = 24;
+        control.Theme = theme;
+        view.Measure(size);
+        view.Arrange(new Rect(size));
+        Assert.True(DrawMarkers()[0].FontRenderingEmSize > markers[0].FontRenderingEmSize);
+
         editor.CaretOffset = editor.Document.TextLength;
         view.Measure(size);
         view.Arrange(new Rect(size));

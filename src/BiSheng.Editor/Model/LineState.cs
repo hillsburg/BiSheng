@@ -34,24 +34,42 @@
         public int BlockEndLine { get; set; } = -1;
         public string RawText { get; set; } = string.Empty;
 
-        /// <summary>
-        /// 行内元素标记：(startIndex, endIndex, InlineStyle)
-        /// </summary>
-        public List<InlineMarker> InlineMarkers { get; set; } = new();
+        private List<InlineMarker>? _inlineMarkers;
+
+        /// <summary>首次排版或编辑需要时才解析行内标记。各行独立持有列表，源码行不共享可变状态。</summary>
+        public List<InlineMarker> InlineMarkers
+        {
+            get
+            {
+                if (_inlineMarkers == null)
+                {
+                    _inlineMarkers = Type is LineType.CodeBlock or LineType.CodeBlockContent || !AnalyzedType.HasValue
+                        ? new List<InlineMarker>()
+                        : Parsing.LineMarkdownAnalyzer.AnalyzeInlineElements(RawText);
+                }
+
+                return _inlineMarkers;
+            }
+            set => _inlineMarkers = value;
+        }
+
+        /// <summary>行文本不变时仍可能因前方的围栏变化进出代码块，旧的标记此时不能再用。</summary>
+        internal void SetResolvedType(LineType type)
+        {
+            if (Type != type)
+            {
+                Type = type;
+                _inlineMarkers = null;
+            }
+        }
 
         // ===== 增量更新缓存：只由行文本决定，行未编辑时跨按键复用 =====
 
         /// <summary>缓存候选围栏，是否为结束行由当前打开的围栏决定。</summary>
         internal Parsing.CodeFence Fence { get; set; }
 
-        /// <summary>正则分析结果是否已缓存；位于代码块内的行在离开代码块前不做正则分析</summary>
-        internal bool IsAnalyzed { get; set; }
-
-        /// <summary>按普通行分析得到的行类型（不考虑代码块上下文）</summary>
-        internal LineType AnalyzedType { get; set; } = LineType.Normal;
-
-        /// <summary>按普通行分析得到的行内标记（不考虑代码块上下文）</summary>
-        internal List<InlineMarker>? AnalyzedMarkers { get; set; }
+        /// <summary>不考虑代码块上下文的行类型，尚未解析过的代码行保持为空。</summary>
+        internal LineType? AnalyzedType { get; set; }
     }
 
     /// <summary>

@@ -59,6 +59,28 @@ public sealed class MarkdownDocumentModelTests
         Assert.Equal(LineType.CodeBlockContent, model.GetLineState(2).Type);
     }
 
+    /// <summary>同一行进出代码块时应丢弃过期样式，撤销后重新解析并复用正确的标记。</summary>
+    [Fact]
+    public void InlineMarkers_FollowFenceChangesAndUndo()
+    {
+        var document = new TextDocument("正文\n**加粗**\n# 标题");
+        var model = new MarkdownDocumentModel(document);
+        var line = model.GetLineState(1);
+        var original = line.InlineMarkers;
+        Assert.Single(original);
+        Assert.Same(original, line.InlineMarkers);
+
+        document.Insert(0, "~~~\n");
+        Assert.Same(line, model.GetLineState(2));
+        Assert.Empty(line.InlineMarkers);
+        Assert.Empty(model.Headings);
+
+        document.UndoStack.Undo();
+        Assert.Same(line, model.GetLineState(1));
+        Assert.Single(line.InlineMarkers);
+        Assert.Equal("标题", Assert.Single(model.Headings).Title);
+    }
+
     /// <summary>普通行内编辑不影响其他行，不应触发额外重绘</summary>
     [Fact]
     public void EditingPlainLine_DoesNotReportOtherLines()

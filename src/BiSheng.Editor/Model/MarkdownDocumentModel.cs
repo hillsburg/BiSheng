@@ -24,11 +24,20 @@ namespace BiSheng.Editor.Model
         /// <summary>按 0-based 行号索引的行状态，始终与文档行数一致</summary>
         private readonly List<LineState> _lines = new();
 
-        // 键使用模型的零基行号，正文编辑不会触发标题的重新解析。
-        private readonly SortedDictionary<int, MarkdownHeading> _headings = new();
+        // 结构变化时按行号顺序追加，复用数组容量，避免每次换行都重建整棵索引树。
+        private readonly SortedList<int, MarkdownHeading> _headings = new();
 
         /// <summary>仅在文档所属线程枚举，按实际行号排列，排除代码块和空标题。</summary>
         public IEnumerable<MarkdownHeading> Headings => _headings.Values;
+
+        /// <summary>折叠计算按逆序访问标题，直接使用索引，避免复制整个大纲。</summary>
+        internal IEnumerable<MarkdownHeading> HeadingsInReverse()
+        {
+            for (int i = _headings.Count - 1; i >= 0; i--)
+            {
+                yield return _headings.Values[i];
+            }
+        }
 
         internal MarkdownTables Tables { get; }
 
@@ -83,6 +92,9 @@ namespace BiSheng.Editor.Model
             _lines.Clear();
 
             int lineCount = _document.LineCount;
+            // 为后续编辑留少量空间，避免打开长笔记后第一次回车就扩容并复制全部行引用。
+            const int editingReserve = 64;
+            _lines.EnsureCapacity(lineCount + editingReserve);
             for (int i = 0; i < lineCount; i++)
             {
                 _lines.Add(CreateLineState(i));
@@ -188,7 +200,7 @@ namespace BiSheng.Editor.Model
         {
             if (previous.Type == LineType.CodeBlockContent)
             {
-                current.Type = LineType.CodeBlockContent;
+                current.SetResolvedType(LineType.CodeBlockContent);
                 current.BlockStartLine = previous.BlockStartLine;
                 return;
             }
@@ -197,7 +209,6 @@ namespace BiSheng.Editor.Model
             if (previous.Type is >= LineType.Heading1 and <= LineType.Heading6
                 || current.Type is >= LineType.Heading1 and <= LineType.Heading6)
             {
-                _headings.Remove(current.LineNumber);
                 IndexHeading(current);
                 HeadingsChanged?.Invoke();
             }
@@ -208,6 +219,7 @@ namespace BiSheng.Editor.Model
         {
             if (state.Type is < LineType.Heading1 or > LineType.Heading6)
             {
+                _headings.Remove(state.LineNumber);
                 return;
             }
 
@@ -218,6 +230,10 @@ namespace BiSheng.Editor.Model
             {
                 _headings[state.LineNumber] = new MarkdownHeading(
                     state.LineNumber + 1, level, title.ToString(), text.Length - text.TrimStart().Length);
+            }
+            else
+            {
+                _headings.Remove(state.LineNumber);
             }
         }
 
@@ -257,8 +273,7 @@ namespace BiSheng.Editor.Model
 
                 if (state.Fence.TryAdvance(ref open))
                 {
-                    state.Type = LineType.CodeBlock;
-                    ClearMarkers(state);
+                    state.SetResolvedType(LineType.CodeBlock);
                     if (open.IsPresent)
                     {
                         codeBlockStart = i;
@@ -273,14 +288,16 @@ namespace BiSheng.Editor.Model
                 }
                 else if (open.IsPresent)
                 {
-                    state.Type = LineType.CodeBlockContent;
+                    state.SetResolvedType(LineType.CodeBlockContent);
                     state.BlockStartLine = codeBlockStart;
-                    ClearMarkers(state);
                 }
                 else
                 {
                     ApplyNormalLine(state);
-                    IndexHeading(state);
+                    if (state.Type is >= LineType.Heading1 and <= LineType.Heading6)
+                    {
+                        IndexHeading(state);
+                    }
                 }
 
                 bool outsideEdit = i < editedFirst || i > editedLast;
@@ -298,27 +315,11 @@ namespace BiSheng.Editor.Model
             return (changedFirst, changedLast);
         }
 
-        /// <summary>按普通行做一次正则分析并缓存（行文本不变就不再重复分析）</summary>
+        /// <summary>大纲和围栏只需要行类型，行内格式由视图首次读取时解析。</summary>
         private static void ApplyNormalLine(LineState state)
         {
-            if (!state.IsAnalyzed)
-            {
-                state.AnalyzedType = LineMarkdownAnalyzer.AnalyzeLineType(state.RawText);
-                state.AnalyzedMarkers = LineMarkdownAnalyzer.AnalyzeInlineElements(state.RawText);
-                state.IsAnalyzed = true;
-            }
-
-            state.Type = state.AnalyzedType;
-            state.InlineMarkers = state.AnalyzedMarkers!;
-        }
-
-        /// <summary>代码块内的行不应用行内样式；复用已有空列表，避免每次扫描都分配</summary>
-        private static void ClearMarkers(LineState state)
-        {
-            if (state.InlineMarkers.Count != 0 || ReferenceEquals(state.InlineMarkers, state.AnalyzedMarkers))
-            {
-                state.InlineMarkers = new List<InlineMarker>();
-            }
+            state.AnalyzedType ??= LineMarkdownAnalyzer.AnalyzeLineType(state.RawText);
+            state.SetResolvedType(state.AnalyzedType.Value);
         }
     }
 }
