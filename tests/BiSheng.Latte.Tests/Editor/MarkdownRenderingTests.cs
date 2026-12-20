@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using BiSheng.Editor.Controls.MarkdownEditor;
@@ -16,6 +17,74 @@ namespace BiSheng.Latte.Tests.Editor;
 [Collection("WpfSta")]
 public sealed class MarkdownRenderingTests
 {
+    /// <summary>笔记列表切换或恢复光标不会进入编辑模式。正文焦点变化即使没有移动光标也要刷新预览。</summary>
+    [StaFact]
+    public void Heading_NoteSwitchAndRestoredCaretStayInPreviewUntilFocused()
+    {
+        var control = CreateControl("# 工作记录\n正文");
+        var editor = control.TextEditor;
+        var margin = Assert.Single(editor.TextArea.LeftMargins.OfType<HeadingMargin>());
+        Assert.Equal(0, editor.CaretOffset);
+        Assert.Equal(-1, margin.CurrentLine);
+        Assert.Single(GetLine(editor, 1).Elements.OfType<InlineObjectElement>());
+
+        const string next = "# 下一篇\n### 建议\n正文";
+        control.Text = next;
+        Assert.Single(GetLine(editor, 1).Elements.OfType<InlineObjectElement>());
+        int saved = editor.Document.GetLineByNumber(2).EndOffset;
+        editor.CaretOffset = saved;
+        Assert.Single(GetLine(editor, 2).Elements.OfType<InlineObjectElement>());
+        var first = GetLine(editor, 1);
+
+        editor.SetTextFocus(true);
+        Assert.Equal(1, margin.CurrentLine);
+        Assert.Empty(GetLine(editor, 2).Elements.OfType<InlineObjectElement>());
+        editor.SetTextFocus(false);
+        Assert.Equal(-1, margin.CurrentLine);
+        Assert.Single(GetLine(editor, 2).Elements.OfType<InlineObjectElement>());
+        Assert.Same(first, GetLine(editor, 1));
+        Assert.Equal(saved, editor.CaretOffset);
+        Assert.Equal(next, control.Text);
+        Assert.False(editor.CanUndo);
+    }
+
+    /// <summary>首次点击时，焦点先于最终光标位置到达。鼠标松手前不能改变标题前缀的占位。</summary>
+    [StaFact]
+    public void Heading_FirstClickWaitsForMouseUpBeforeShowingSource()
+    {
+        var editor = CreateControl("# 工作记录\n正文").TextEditor;
+        var preview = GetLine(editor, 1);
+        Assert.Single(preview.Elements.OfType<InlineObjectElement>());
+        editor.TextArea.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent
+        });
+        editor.SetTextFocus(true);
+        editor.CaretOffset = 3;
+        Assert.Same(preview, GetLine(editor, 1));
+        editor.TextArea.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.MouseLeftButtonUpEvent
+        });
+        Assert.Empty(GetLine(editor, 1).Elements.OfType<InlineObjectElement>());
+        editor.SetTextFocus(false);
+        Assert.Single(GetLine(editor, 1).Elements.OfType<InlineObjectElement>());
+    }
+
+    /// <summary>焦点转到查找栏等其他控件时，选区内的行内标记也应恢复预览，且不改变原选区。</summary>
+    [StaFact]
+    public void Inline_LosingTextFocusHidesMarkersAndPreservesSelection()
+    {
+        var editor = CreateControl("**重点**").TextEditor;
+        editor.Select(2, 2);
+        Assert.Same(Brushes.Transparent, GetLine(editor, 1).Elements.First().TextRunProperties.ForegroundBrush);
+        editor.SetTextFocus(true);
+        Assert.NotSame(Brushes.Transparent, GetLine(editor, 1).Elements.First().TextRunProperties.ForegroundBrush);
+        editor.SetTextFocus(false);
+        Assert.Same(Brushes.Transparent, GetLine(editor, 1).Elements.First().TextRunProperties.ForegroundBrush);
+        Assert.Equal("重点", editor.SelectedText);
+    }
+
     /// <summary>光标进入后块标记可直接编辑，离开后恢复预览，原文和撤销栈均保持不变。</summary>
     [StaFact]
     public void Caret_RevealsOnlyCurrentBlockSyntax()
@@ -23,6 +92,7 @@ public sealed class MarkdownRenderingTests
         const string text = "# 标题\n> 引用\n---\n~~~cs\n# 示例\n~~~\n正文";
         var control = CreateControl(text);
         var editor = control.TextEditor;
+        editor.SetTextFocus(true);
         var margin = Assert.Single(editor.TextArea.LeftMargins.OfType<HeadingMargin>());
         foreach (int number in new[] { 1, 2, 3, 4, 6 })
         {
@@ -90,6 +160,7 @@ public sealed class MarkdownRenderingTests
         view.Arrange(new Rect(size));
         Assert.True(DrawMarkers()[0].FontRenderingEmSize > markers[0].FontRenderingEmSize);
 
+        editor.SetTextFocus(true);
         editor.CaretOffset = editor.Document.TextLength;
         view.Measure(size);
         view.Arrange(new Rect(size));
