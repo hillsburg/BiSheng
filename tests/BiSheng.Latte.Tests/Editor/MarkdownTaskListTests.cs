@@ -83,13 +83,16 @@ public sealed class MarkdownTaskListTests
         editor.CaretOffset = 2;
         var view = editor.TextArea.TextView;
         var generators = view.ElementGenerators;
+        var line = editor.Document.GetLineByNumber(1);
+        Assert.Single(view.GetOrConstructVisualLine(line).Elements.OfType<InlineObjectElement>());
+        editor.SetTextFocus(true);
         int imageIndex = generators.IndexOf(Assert.Single(generators.OfType<ImageRenderer>()));
         control.ImageResolver = new OfflineResolver();
         Assert.Equal(imageIndex, generators.IndexOf(Assert.Single(generators.OfType<ImageRenderer>())));
-        var line = editor.Document.GetLineByNumber(1);
         Assert.Empty(view.GetOrConstructVisualLine(line).Elements.OfType<InlineObjectElement>());
         editor.CaretOffset = editor.Document.TextLength;
         Assert.Single(view.GetOrConstructVisualLine(line).Elements.OfType<InlineObjectElement>());
+        editor.SetTextFocus(false);
         control.ImageResolver = null;
         Assert.Equal(imageIndex, generators.IndexOf(Assert.Single(generators.OfType<ImageRenderer>())));
     }

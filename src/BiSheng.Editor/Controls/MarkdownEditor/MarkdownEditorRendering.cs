@@ -25,7 +25,8 @@ internal sealed class MarkdownEditorRendering
     private readonly MarkdownTableRenderer _tableRenderer;
     private ImageRenderer _imageRenderer;
     // 文档行对象会随前方的编辑移动，直接记录行号会重绘错误的行。
-    private DocumentLine? _lastCaretLine;
+    private DocumentLine? _editingLine;
+    private bool _hasTextFocus;
     private bool _isTextAreaLeftButtonGesture;
 
     /// <summary>渲染、输入与大纲共用同一份解析结果。</summary>
@@ -57,6 +58,11 @@ internal sealed class MarkdownEditorRendering
         view.ElementGenerators.Add(_taskListRenderer);
         area.LeftMargins.Add(_headingMargin);
 
+        // AvalonEdit 在加载笔记时也会设置光标，只有正文自身的键盘焦点表示正在编辑。
+        _hasTextFocus = area.IsKeyboardFocused;
+        var focusChanged = new KeyboardFocusChangedEventHandler(OnTextFocusChanged);
+        area.AddHandler(Keyboard.GotKeyboardFocusEvent, focusChanged, handledEventsToo: true);
+        area.AddHandler(Keyboard.LostKeyboardFocusEvent, focusChanged, handledEventsToo: true);
         area.Caret.PositionChanged += OnCaretPositionChanged;
         area.PreviewMouseLeftButtonDown += OnTextAreaMouseLeftButtonDown;
         // AvalonEdit 先完成选区命中并标记事件已处理，随后才能改变光标行的排版。
@@ -119,13 +125,31 @@ internal sealed class MarkdownEditorRendering
         FinishTextAreaLeftButtonGesture();
     }
 
-    /// <summary>
-    /// 光标移动时同步行内标记显隐（当前行保持源码可见）。
-    /// 在文本区发起左键操作后保留原布局，避免图片改变行高，让松手位置误命中其他行。
-    /// </summary>
+    /// <summary>正文失焦即恢复预览。鼠标首次点击获得焦点时，沿用选区手势的延迟刷新规则。</summary>
+    private void OnTextFocusChanged(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        bool focused = ReferenceEquals(e.NewFocus, _editor.TextArea);
+        if (_hasTextFocus == focused)
+        {
+            return;
+        }
+
+        _hasTextFocus = focused;
+        if (!focused)
+        {
+            _isTextAreaLeftButtonGesture = false;
+        }
+
+        if (!_isTextAreaLeftButtonGesture)
+        {
+            SyncCaretLine(redrawIfLineChanged: true);
+        }
+    }
+
+    /// <summary>预览期间恢复光标不影响排版。拖选时保留原布局，避免图片改变行高导致松手位置误命中。</summary>
     private void OnCaretPositionChanged(object? sender, EventArgs e)
     {
-        if (!_isTextAreaLeftButtonGesture)
+        if (_hasTextFocus && !_isTextAreaLeftButtonGesture)
         {
             SyncCaretLine(redrawIfLineChanged: true);
         }
@@ -172,17 +196,16 @@ internal sealed class MarkdownEditorRendering
     }
 
     /// <summary>
-    /// 将光标位置同步给正文、图片、背景和标题栏。跨行时只重绘离开行与进入行。
+    /// 将编辑行同步给所有渲染器。预览时行号和偏移同时置为 -1，避免行内格式因残留光标偏移而露出源码。
     /// </summary>
     private void SyncCaretLine(bool redrawIfLineChanged = false)
     {
         var document = _editor.Document;
-        int caretOffset = _editor.CaretOffset;
-        var clamped = Math.Min(caretOffset, Math.Max(0, document.TextLength));
-        var caretLine = document.GetLineByOffset(clamped);
+        int caretOffset = _hasTextFocus ? Math.Min(_editor.CaretOffset, document.TextLength) : -1;
+        var caretLine = caretOffset >= 0 ? document.GetLineByOffset(caretOffset) : null;
 
         // 所有前缀与装饰共用同一行号，避免源码和预览标记同时出现。
-        int index = caretLine.LineNumber - 1;
+        int index = caretLine == null ? -1 : caretLine.LineNumber - 1;
         _lineTransformer.SetCaretPosition(index, caretOffset);
         _syntaxCollapser.CurrentLine = index;
         _tableRenderer.CurrentLine = index;
@@ -192,21 +215,26 @@ internal sealed class MarkdownEditorRendering
         // 光标行的图片退回源码，才能编辑 () 中的地址；下面的跨行重绘会让图片在离开后恢复
         _imageRenderer.SetCurrentLine(index);
 
-        var previousLine = _lastCaretLine;
-        _lastCaretLine = caretLine;
+        var previousLine = _editingLine;
+        _editingLine = caretLine;
 
         if (!redrawIfLineChanged || ReferenceEquals(previousLine, caretLine))
         {
             return;
         }
 
-        var textView = _editor.TextArea.TextView;
-        if (previousLine != null && !previousLine.IsDeleted)
-        {
-            textView.Redraw(previousLine);
-        }
+        RedrawVisibleLine(previousLine);
+        RedrawVisibleLine(caretLine);
+    }
 
-        textView.Redraw(caretLine);
+    /// <summary>按排版行刷新，避免按文本区间刷新时连带释放上一行末尾的图片或标题。离屏行在滚入时排版。</summary>
+    private void RedrawVisibleLine(DocumentLine? line)
+    {
+        var view = _editor.TextArea.TextView;
+        if (line is { IsDeleted: false } && view.GetVisualLine(line.LineNumber) is { } visualLine)
+        {
+            view.Redraw(visualLine);
+        }
     }
 
     /// <summary>代码语言或多行注释改变时，后续行的 Markdown 类型可能不变，仍需刷新。</summary>

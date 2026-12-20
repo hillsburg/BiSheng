@@ -22,6 +22,7 @@ public sealed class MarkdownInteractionTests
     {
         const string source = "[首页](https://example.com/a(b)) 和 [文档](http://example.org/doc)";
         var editor = CreateEditor("正文\n" + source);
+        editor.SetTextFocus(true);
         foreach (int offset in new[] { 0, editor.Document.TextLength })
         {
             editor.CaretOffset = offset;
@@ -165,6 +166,8 @@ public sealed class MarkdownInteractionTests
         Assert.IsType<Border>(data[1].Parent).RaiseEvent(click);
         Assert.True(click.Handled);
         Assert.Equal(source.IndexOf("左", StringComparison.Ordinal), editor.CaretOffset);
+        // 离屏的表格点击无法实际激活窗口，补发正文收到的焦点事件。
+        editor.SetTextFocus(true);
         Assert.Empty(GetLine(editor, 4).Elements.OfType<TableRowElement>());
         editor.CaretOffset = 0;
         Assert.Equal(2, GetCells(editor, 4).Length);
@@ -185,6 +188,7 @@ public sealed class MarkdownInteractionTests
     public void Table_TypingDoesNotRebuildHeader()
     {
         var editor = CreateEditor("正文\n| 名称 | 值 |\n| --- | --- |\n| 甲 | 123 |");
+        editor.SetTextFocus(true);
         var header = GetLine(editor, 2);
         editor.CaretOffset = editor.Document.GetLineByNumber(4).Offset + 3;
         foreach (string value in new[] { "乙", "丙" })
