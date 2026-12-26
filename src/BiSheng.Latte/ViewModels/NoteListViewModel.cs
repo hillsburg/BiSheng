@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -28,6 +28,7 @@ public partial class NoteListViewModel : ObservableObject
     private readonly Func<LocalDbContext> _dbFactory;
     private readonly INavigationMutationPublisher _navigationPublisher;
     private readonly ExportService? _exportService;
+    private readonly EditorViewModel? _editor;
     private NavigationViewModel? _navigation;
     private readonly INavigationFilterState _filterState;
 
@@ -45,7 +46,7 @@ public partial class NoteListViewModel : ObservableObject
     /// <summary>笔记即将删除（供编辑器在切换选中前落盘并清空）</summary>
     public event Action<Guid>? NoteDeleting;
 
-    /// <summary>笔记创建事件：UI 层订阅后自动在编辑器中打开新笔记</summary>
+    /// <summary>笔记创建后通知导航展开父文件夹，编辑器由选中事件统一加载。</summary>
     public event Action<LocalNote>? NoteCreated;
 
     /// <summary>笔记标题变更事件：编辑器需同步内存中的标题</summary>
@@ -55,19 +56,25 @@ public partial class NoteListViewModel : ObservableObject
     /// 初始化笔记列表视图模型。
     /// </summary>
     /// <param name="changeTracker">本地变更追踪器，用于记录增删改操作。</param>
-    /// <param name="exportService">导出服务，为 null 时导出功能不可用。</param>
+    /// <param name="dbFactory">创建本地笔记数据库上下文的工厂。</param>
+    /// <param name="navigationPublisher">发布笔记变更，驱动导航刷新。</param>
+    /// <param name="filterState">列表与文件夹树共享的搜索条件。</param>
+    /// <param name="exportService">导出服务，默认 null 表示未启用导出。</param>
+    /// <param name="editor">当前编辑器，默认 null 表示仅能读取已保存的正文。</param>
     public NoteListViewModel(
         LocalChangeTracker changeTracker,
         Func<LocalDbContext> dbFactory,
         INavigationMutationPublisher navigationPublisher,
         INavigationFilterState filterState,
-        ExportService? exportService = null)
+        ExportService? exportService = null,
+        EditorViewModel? editor = null)
     {
         _changeTracker = changeTracker;
         _dbFactory = dbFactory;
         _navigationPublisher = navigationPublisher;
         _filterState = filterState;
         _exportService = exportService;
+        _editor = editor;
     }
 
     /// <summary>设置导航共享状态（搜索过滤）</summary>
@@ -295,7 +302,7 @@ public partial class NoteListViewModel : ObservableObject
     /// 在指定文件夹中创建新笔记，使用默认名称并自动进入重命名模式。
     /// </summary>
     /// <param name="folderId">目标文件夹 ID。</param>
-    /// <returns>创建的笔记实体；若未创建则返回 null。</returns>
+    /// <returns>新建后交给编辑器的笔记实例，未创建时返回 null。</returns>
     public LocalNote? CreateNoteInFolder(Guid folderId)
     {
         var defaultTitle = GenerateUniqueNoteName(folderId);
@@ -323,16 +330,24 @@ public partial class NoteListViewModel : ObservableObject
             _navigationPublisher.NotifyNoteCreated(note.Id, folderId);
         }
 
+        // 导航可能已从数据库重新查询了笔记，选中和创建通知必须使用同一实例。
         var item = Notes.FirstOrDefault(n => n.Id == note.Id);
-        if (item != null)
+        if (item == null)
         {
-            SelectedNote = item;
-            item.RenameText = item.Title;
-            item.IsRenaming = true; // 创建后立即进入内联重命名
+            item = new NoteItemViewModel(note);
+            // 树形模式或导航延迟刷新时主动补齐列表项，同时遵守当前的标题筛选。
+            if (!_filterState.IsSearchActive
+                || item.Title.Contains(_filterState.SearchText.Trim(), StringComparison.CurrentCultureIgnoreCase))
+            {
+                InsertNoteSorted(item);
+            }
         }
 
-        NoteCreated?.Invoke(note);
-        return note;
+        SelectedNote = item;
+        item.RenameText = item.Title;
+        item.IsRenaming = true;
+        NoteCreated?.Invoke(item.Note);
+        return item.Note;
     }
 
     /// <summary>
@@ -480,62 +495,138 @@ public partial class NoteListViewModel : ObservableObject
     // ========================================================
 
     /// <summary>
-    /// 将选中笔记导出为 Markdown 文件，弹出目录选择对话框。
+    /// 在 UI 线程上固定单篇导出的标题和正文，避免文件对话框或异步导出期间选中项发生变化。
     /// </summary>
+    /// <returns>独立的导出快照，未选中笔记或目标已删除时返回 null。</returns>
+    internal LocalNote? CaptureExportSnapshot()
+    {
+        var selected = SelectedNote;
+        if (selected == null)
+        {
+            return null;
+        }
+
+        // 同一篇笔记也可能来自树或收藏列表中的另一份对象。包括清空正文在内，都以实时文本为准。
+        if (_editor?.CurrentNote is { } current && current.Id == selected.Id)
+        {
+            return new LocalNote
+            {
+                Id = current.Id,
+                Title = current.Title,
+                FolderId = current.FolderId,
+                Content = _editor.EditorContent
+            };
+        }
+
+        using var db = _dbFactory();
+        return LocalNoteMerger.ReadNoteSnapshot(db, selected.Id);
+    }
+
+    /// <summary>选择目录并导出当前笔记的 Markdown 快照。</summary>
+    /// <returns>对话框取消或导出结束时完成的任务。</returns>
     [RelayCommand]
     private async Task ExportNoteAsMarkdownAsync()
     {
-        if (SelectedNote == null || _exportService == null) return;
-        var dialog = new OpenFolderDialog { Title = "选择 Markdown 导出目录" };
-        if (dialog.ShowDialog() == true)
-        {
-            try { await _exportService.ExportNoteAsMarkdownAsync(SelectedNote.Note, dialog.FolderName); AppDialog.Success($"笔记已导出到:\n{dialog.FolderName}", "导出成功"); }
-            catch (Exception ex) { AppDialog.Error($"导出失败: {ex.Message}", "导出失败"); }
-        }
-    }
-
-    /// <summary>
-    /// 将选中笔记导出为 Word 文档，弹出文件保存对话框。
-    /// </summary>
-    [RelayCommand]
-    private async Task ExportNoteAsWordAsync()
-    {
-        if (SelectedNote == null || _exportService == null) return;
-        var dialog = new SaveFileDialog { Title = "导出为 Word", Filter = "Word 文档 (*.docx)|*.docx|所有文件 (*.*)|*.*", DefaultExt = ".docx", FileName = ExportService.CreateTimestampedExportName(SelectedNote.Title) + ".docx" };
-        if (dialog.ShowDialog() == true)
-        {
-            try { await _exportService.ExportNoteAsWordAsync(SelectedNote.Note, dialog.FileName); AppDialog.Success($"笔记已导出到:\n{dialog.FileName}", "导出成功"); }
-            catch (Exception ex) { AppDialog.Error($"导出失败: {ex.Message}", "导出失败"); }
-        }
-    }
-
-    /// <summary>
-    /// 将选中笔记导出为 PDF 文件，弹出文件保存对话框。
-    /// </summary>
-    [RelayCommand]
-    private async Task ExportNoteAsPdfAsync()
-    {
-        if (SelectedNote == null)
-        {
-            return;
-        }
-
         if (_exportService == null)
-        {
-            AppDialog.Error("导出服务未初始化，无法导出 PDF。", "导出失败");
-            return;
-        }
-
-        var dialog = new SaveFileDialog { Title = "导出为 PDF", Filter = "PDF 文件 (*.pdf)|*.pdf|所有文件 (*.*)|*.*", DefaultExt = ".pdf", FileName = ExportService.CreateTimestampedExportName(SelectedNote.Title) + ".pdf" };
-        if (dialog.ShowDialog() != true)
         {
             return;
         }
 
         try
         {
+            var note = CaptureExportSnapshot();
+            if (note == null)
+            {
+                return;
+            }
+
+            var dialog = new OpenFolderDialog
+            {
+                Title = "选择 Markdown 导出目录"
+            };
+            if (dialog.ShowDialog() == true)
+            {
+                await _exportService.ExportNoteAsMarkdownAsync(note, dialog.FolderName);
+                AppDialog.Success($"笔记已导出到:\n{dialog.FolderName}", "导出成功");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"导出失败: {ex.Message}", "导出失败");
+        }
+    }
+
+    /// <summary>选择保存路径并导出当前笔记的 Word 快照。</summary>
+    /// <returns>对话框取消或导出结束时完成的任务。</returns>
+    [RelayCommand]
+    private async Task ExportNoteAsWordAsync()
+    {
+        if (_exportService == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var note = CaptureExportSnapshot();
+            if (note == null)
+            {
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "导出为 Word",
+                Filter = "Word 文档 (*.docx)|*.docx|所有文件 (*.*)|*.*",
+                DefaultExt = ".docx",
+                FileName = ExportService.CreateTimestampedExportName(note.Title) + ".docx"
+            };
+            if (dialog.ShowDialog() == true)
+            {
+                await _exportService.ExportNoteAsWordAsync(note, dialog.FileName);
+                AppDialog.Success($"笔记已导出到:\n{dialog.FileName}", "导出成功");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppDialog.Error($"导出失败: {ex.Message}", "导出失败");
+        }
+    }
+
+    /// <summary>选择保存路径并导出当前笔记的 PDF 快照。</summary>
+    /// <returns>对话框取消或导出结束时完成的任务。</returns>
+    [RelayCommand]
+    private async Task ExportNoteAsPdfAsync()
+    {
+        if (_exportService == null)
+        {
+            AppDialog.Error("导出服务未初始化，无法导出 PDF。", "导出失败");
+            return;
+        }
+
+        var previousCursor = Mouse.OverrideCursor;
+        try
+        {
+            var note = CaptureExportSnapshot();
+            if (note == null)
+            {
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "导出为 PDF",
+                Filter = "PDF 文件 (*.pdf)|*.pdf|所有文件 (*.*)|*.*",
+                DefaultExt = ".pdf",
+                FileName = ExportService.CreateTimestampedExportName(note.Title) + ".pdf"
+            };
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
             Mouse.OverrideCursor = Cursors.Wait;
-            await _exportService.ExportNoteAsPdfAsync(SelectedNote.Note, dialog.FileName);
+            await _exportService.ExportNoteAsPdfAsync(note, dialog.FileName);
             AppDialog.Success($"笔记已导出到:\n{dialog.FileName}", "导出成功");
         }
         catch (Exception ex)
@@ -544,7 +635,7 @@ public partial class NoteListViewModel : ObservableObject
         }
         finally
         {
-            Mouse.OverrideCursor = null;
+            Mouse.OverrideCursor = previousCursor;
         }
     }
 

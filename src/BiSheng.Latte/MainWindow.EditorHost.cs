@@ -126,15 +126,6 @@ public partial class MainWindow
 
         _vm.NoteClosed += () => Dispatcher.Invoke(() => LoadEditorNote(null));
 
-        _vm.NoteList.NoteCreated += note =>
-        {
-            Dispatcher.Invoke(() =>
-            {
-                LoadEditorNote(note);
-                RequestOutlineRefresh();
-            });
-        };
-
         // 粘贴、离线解析和同步共用用户数据目录，安装更新不会替换这里的文件。
         NoteEditor.ImageSaveDirectory = LatteAppPaths.ImagesDirectory;
         _imageResolver = new LatteImageResolver(_vm.ImageSync);
