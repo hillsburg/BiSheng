@@ -53,6 +53,7 @@ internal sealed class MarkdownEditorRendering
         // 链接整体优先于 AvalonEdit 对裸网址的匹配，避免标签和地址指向不同目标。
         view.ElementGenerators.Insert(0, new MarkdownLinkRenderer(Model));
         view.ElementGenerators.Insert(0, _tableRenderer);
+        _tableRenderer.AttachHeader(view);
         view.ElementGenerators.Add(_imageRenderer);
         view.ElementGenerators.Add(_syntaxCollapser);
         view.ElementGenerators.Add(_taskListRenderer);
@@ -241,6 +242,11 @@ internal sealed class MarkdownEditorRendering
     private void OnDocumentChanged(object? sender, DocumentChangeEventArgs e)
     {
         var document = _editor.Document;
+        if (e.Offset == 0 && e.InsertionLength == document.TextLength)
+        {
+            _tableRenderer.ResetDocument();
+        }
+
         int last = document.GetLineByOffset(e.Offset + e.InsertionLength).LineNumber - 1;
         var state = Model.GetLineState(last);
         if (state.Type == LineType.CodeBlockContent)

@@ -1,4 +1,4 @@
-using BiSheng.Editor.Model;
+﻿using BiSheng.Editor.Model;
 using ICSharpCode.AvalonEdit.Rendering;
 
 namespace BiSheng.Editor.Rendering;
@@ -55,10 +55,8 @@ internal sealed class MarkdownLinkRenderer(MarkdownDocumentModel model) : Visual
         }
 
         string url = state.RawText[(marker.EndIndex + 3)..marker.SyntaxEndIndex].Trim();
-        // 仅向系统浏览器传递绝对网页地址。连同无效地址一起消费，防止内置识别器重新解释其中的片段。
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0
-            || uri.UserInfo.Length != 0 || !uri.IsWellFormedOriginalString())
+        // 连同无效地址一起消费，防止内置识别器重新解释其中的片段。
+        if (GetWebUri(url) is not { } uri)
         {
             return new VisualLineText(CurrentContext.VisualLine, length);
         }
@@ -68,5 +66,18 @@ internal sealed class MarkdownLinkRenderer(MarkdownDocumentModel model) : Visual
             NavigateUri = uri,
             RequireControlModifierForClick = true
         };
+    }
+
+    /// <summary>正文与表格共享同一导航边界，仅允许没有用户信息的绝对网页地址。</summary>
+    internal static Uri? GetWebUri(string? url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && uri.Scheme is "http" or "https" && uri.Host.Length > 0
+            && uri.UserInfo.Length == 0 && uri.IsWellFormedOriginalString())
+        {
+            return uri;
+        }
+
+        return null;
     }
 }

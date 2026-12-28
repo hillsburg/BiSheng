@@ -1,6 +1,7 @@
 ﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -216,10 +217,13 @@ public sealed class MarkdownInteractionTests
             var last = GetCells(editor, 4);
             Assert.True(header[1].ActualWidth > header[0].ActualWidth);
             Assert.Equal(header[1].ActualWidth, last[1].ActualWidth, 2);
-            Assert.Equal("备注 与 code", ReadCell(data[1]));
+            Assert.StartsWith("备注 与 ", ReadCell(data[1]));
             Assert.IsType<Italic>(data[1].Inlines.FirstInline);
-            var code = Assert.Single(data[1].Inlines.OfType<Run>(), run => run.Text == "code");
-            Assert.Same(theme.InlineCodeBackground, code.Background);
+            var container = Assert.Single(data[1].Inlines.OfType<InlineUIContainer>());
+            var label = Assert.IsType<Border>(container.Child);
+            var code = Assert.IsType<TextBlock>(label.Child);
+            Assert.Equal("code", code.Text);
+            Assert.Same(theme.InlineCodeBackground, label.Background);
             Assert.Same(theme.CodeFontFamily, code.FontFamily);
             Assert.Equal(1, GetLine(editor, 2).Height);
             for (int line = 1; line <= 3; line++)
@@ -255,8 +259,85 @@ public sealed class MarkdownInteractionTests
         var data = GetCells(editor, 4);
         Assert.Equal("甲乙丙丁", data[0].Text);
         editor.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-        var headerGrid = Assert.IsType<TableRowGrid>(Assert.IsType<Border>(GetCells(editor, 2)[0].Parent).Parent);
-        Assert.True(headerGrid.ColumnDefinitions[0].Width.Value > headerGrid.ColumnDefinitions[1].Width.Value);
+        ArrangeTable(editor, 500, 320);
+        var headerGrid = GetGrid(editor, 2);
+        Assert.True(headerGrid.Layout.Widths[0] > headerGrid.Layout.Widths[1]);
+    }
+
+    /// <summary>窄窗口优先保留完整数据，拖动只影响当前表；窗口变宽后恢复原点。</summary>
+    [StaFact]
+    public void Table_NumericCellsScrollTogetherAndResetWhenWidened()
+    {
+        const string table = "日期 | 金额 | 进度 | 工时\n--- | ---: | ---: | ---:\n2026-12-28 | ¥12,800.00 | 75.98% | 18:32";
+        var editor = CreateEditor(table + "\n\n" + table);
+        ArrangeTable(editor, 180, 480);
+        var header = GetGrid(editor, 1);
+        var data = GetGrid(editor, 3);
+        var other = GetGrid(editor, 7);
+        var scroll = Assert.Single(data.Children.OfType<ScrollBar>());
+        Assert.True(scroll.Maximum > 0);
+        Assert.Same(header.Layout, data.Layout);
+        Assert.NotSame(data.Layout, other.Layout);
+        foreach (var cell in GetCells(editor, 3))
+        {
+            Assert.Null(cell.ContentStart.GetLineStartPosition(1));
+        }
+
+        scroll.SetCurrentValue(RangeBase.ValueProperty, scroll.Maximum);
+        editor.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+        Assert.Equal(-scroll.Maximum, ((TranslateTransform)header.Children[0].RenderTransform).X);
+        Assert.Equal(scroll.Maximum, data.Layout.Offset);
+        Assert.Equal(0, other.Layout.Offset);
+        editor.Text = table.Replace("金额", "预算");
+        ArrangeTable(editor, 180, 480);
+        var replacement = GetGrid(editor, 3);
+        Assert.Equal(0, replacement.Layout.Offset);
+        replacement.Layout.Offset = replacement.Layout.Overflow;
+        ArrangeTable(editor, 720, 480);
+        var expanded = GetGrid(editor, 3);
+        Assert.Equal(0, expanded.Layout.Offset);
+        Assert.Equal(Visibility.Collapsed, Assert.Single(expanded.Children.OfType<ScrollBar>()).Visibility);
+        Assert.Equal(table.Replace("金额", "预算"), editor.Text);
+    }
+
+    /// <summary>滚动到长表中间只保留一个表头，与正文共用水平偏移，离开该表时隐藏。</summary>
+    [StaFact]
+    public void Table_PinsHeaderOnlyInsideScrolledTable()
+    {
+        var editor = CreateEditor("日期 | 备注\n--- | ---\n" + string.Concat(Enumerable.Repeat("2026-12-28 | 事项\n", 24))
+            + "\n" + string.Concat(Enumerable.Repeat("正文\n", 20)));
+        var view = editor.TextArea.TextView;
+        var scroll = (IScrollInfo)view;
+        scroll.CanVerticallyScroll = true;
+        ArrangeTable(editor, 360, 200);
+        var layout = GetGrid(editor, 1).Layout;
+        scroll.SetVerticalOffset(190);
+        ArrangeTable(editor, 360, 200);
+        var pinned = Assert.Single(view.Layers.OfType<Border>(), border => border.Child is TableRowGrid);
+        Assert.Equal(Visibility.Visible, pinned.Visibility);
+        Assert.Same(layout, Assert.IsType<TableRowGrid>(pinned.Child).Layout);
+        scroll.SetVerticalOffset(scroll.ExtentHeight);
+        ArrangeTable(editor, 360, 200);
+        Assert.NotEqual(Visibility.Visible, pinned.Visibility);
+    }
+
+    /// <summary>仅有效网页地址带导航样式，长说明换行时其他单元格贴齐首行。</summary>
+    [StaFact]
+    public void Table_StylesWebLinksAndWrapsLongCells()
+    {
+        var editor = CreateEditor("入口 | 说明\n--- | ---\n[文档](https://example.org) | " + new string('字', 40)
+            + "\n[本地](file:///tmp/notes) | `" + new string('x', 100) + "`");
+        ArrangeTable(editor, 280, 650);
+        var first = GetCells(editor, 3);
+        var link = Assert.IsType<Span>(first[0].Inlines.FirstInline);
+        Assert.Contains("https://example.org", link.ToolTip.ToString());
+        Assert.Equal(VerticalAlignment.Top, first[0].VerticalAlignment);
+        Assert.True(first[1].ActualHeight > first[0].ActualHeight);
+        var second = GetCells(editor, 4);
+        Assert.Empty(second[0].Inlines.OfType<Span>());
+        Assert.Equal("本地", ReadCell(second[0]));
+        var code = Assert.IsType<Border>(Assert.Single(second[1].Inlines.OfType<InlineUIContainer>()).Child);
+        Assert.True(code.ActualWidth <= second[1].ActualWidth + 1);
     }
 
     /// <summary>没有首尾竖线的表格仍保留空单元格和超出表头的正文，不截断内容。</summary>
@@ -298,11 +379,29 @@ public sealed class MarkdownInteractionTests
     /// <summary>含强调和代码的单元格需读取完整的行内元素树。</summary>
     private static string ReadCell(TextBlock cell) => new TextRange(cell.ContentStart, cell.ContentEnd).Text;
 
+    /// <summary>先发布视口宽度，再按宽度绑定重新测量可见行。</summary>
+    private static void ArrangeTable(TextEditor editor, double width, double height)
+    {
+        var view = editor.TextArea.TextView;
+        var size = new Size(width, height);
+        view.Measure(size);
+        view.Arrange(new Rect(size));
+        view.UpdateLayout();
+        editor.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+        view.Measure(size);
+        view.Arrange(new Rect(size));
+    }
+
+    private static TableRowGrid GetGrid(TextEditor editor, int number)
+    {
+        var element = Assert.Single(GetLine(editor, number).Elements.OfType<TableRowElement>());
+        return Assert.IsType<TableRowGrid>(Assert.IsType<Border>(element.Element).Child);
+    }
+
     /// <summary>从实际表格行中获取排版后的单元格文字。</summary>
     private static TextBlock[] GetCells(TextEditor editor, int number)
     {
-        var element = Assert.Single(GetLine(editor, number).Elements.OfType<TableRowElement>());
-        var grid = Assert.IsType<TableRowGrid>(Assert.IsType<Border>(element.Element).Child);
+        var grid = GetGrid(editor, number);
         return grid.Children.OfType<Border>().Select(cell => Assert.IsType<TextBlock>(cell.Child)).ToArray();
     }
 }

@@ -14,7 +14,7 @@ internal sealed class MarkdownTables(MarkdownDocumentModel model, TextDocument d
         .Build();
 
     // 分隔行没有对应的 Markdig 行，仍保留一个可定位的视觉行。
-    internal sealed record Row(Table Table, TableRow? Cells, int[] ColumnWeights)
+    internal sealed record Row(Table Table, TableRow? Cells, DocumentLine Header)
     {
         internal bool NeedsParsing { get; set; }
     }
@@ -30,47 +30,6 @@ internal sealed class MarkdownTables(MarkdownDocumentModel model, TextDocument d
             AutolinkInline link => link.Url,
             _ => string.Empty
         };
-    }
-
-    /// <summary>以半角字符估算各列需求。限制单列权重，避免长网址或长段落挤掉其余列。</summary>
-    private static int[] MeasureColumns(Table table, int count)
-    {
-        const int maxWeight = 36;
-        var weights = new int[count];
-        Array.Fill(weights, 12);
-        foreach (TableRow row in table)
-        {
-            for (int column = 0; column < row.Count; column++)
-            {
-                if (weights[column] == maxWeight)
-                {
-                    continue;
-                }
-
-                // 留出单元格两侧空白，再按可见字符估算，Markdown 定界符不参与列宽。
-                int width = 6;
-                foreach (var leaf in row[column].Descendants<LeafInline>())
-                {
-                    foreach (char value in GetLeafText(leaf))
-                    {
-                        width += value < 0x2E80 || char.IsSurrogate(value) ? 1 : 2;
-                        if (width >= maxWeight)
-                        {
-                            break;
-                        }
-                    }
-
-                    if (width >= maxWeight)
-                    {
-                        break;
-                    }
-                }
-
-                weights[column] = Math.Clamp(width, weights[column], maxWeight);
-            }
-        }
-
-        return weights;
     }
 
     /// <summary>按源码划分实际存在的单元格，保留空格位置，跳过转义竖线和行内代码。</summary>
@@ -216,25 +175,25 @@ internal sealed class MarkdownTables(MarkdownDocumentModel model, TextDocument d
             return;
         }
 
-        int start = document.GetLineByNumber(first + 1).Offset;
+        var header = document.GetLineByNumber(first + 1);
+        int start = header.Offset;
         int end = document.GetLineByNumber(last + 1).EndOffset;
         var parsed = Markdown.Parse(document.GetText(start, end - start), Pipeline);
         if (parsed.Count != 1 || parsed[0] is not Table table || table.Count != last - first
-            || table[0] is not TableRow { IsHeader: true } header || table.ColumnDefinitions.Count == 0)
+            || table[0] is not TableRow { IsHeader: true } || table.ColumnDefinitions.Count == 0)
         {
             return;
         }
 
-        var weights = MeasureColumns(table, header.Count);
-        _rows[first + 1] = new Row(table, null, weights);
+        _rows[first + 1] = new Row(table, null, header);
         for (int i = 0; i < table.Count; i++)
         {
             int number = i == 0 ? first : first + i + 1;
-            _rows[number] = new Row(table, (TableRow)table[i], weights);
+            _rows[number] = new Row(table, (TableRow)table[i], header);
         }
 
-        // 单行输入会延迟到离开源码行再解析。只有列宽变化时才同步更新已排版的其他行。
-        if (previous is { NeedsParsing: true } && !previous.ColumnWeights.SequenceEqual(weights))
+        // 输入过程中复用其他行。离开源码行重新解析后，所有可见行需要共享新测量的列宽。
+        if (previous is { NeedsParsing: true })
         {
             RowsChanged?.Invoke(first, last);
         }
