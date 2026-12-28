@@ -1,14 +1,19 @@
-using System.IO;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using BiSheng.Editor.Controls.MarkdownEditor.Themes;
 using BiSheng.Editor.Model;
 using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
 using Markdig.Extensions.Tables;
-using Markdig.Renderers;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+using TableCell = Markdig.Extensions.Tables.TableCell;
+using TableRow = Markdig.Extensions.Tables.TableRow;
 
 namespace BiSheng.Editor.Rendering;
 
@@ -37,72 +42,89 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
             return null;
         }
 
-        var grid = new Grid
+        bool header = row.Cells is { IsHeader: true };
+        bool last = ReferenceEquals(row.Cells, row.Table[row.Table.Count - 1]);
+        // 表格行自行提供上下留白。最后一行仍保留与下一段正文之间的正常行距。
+        CurrentContext.VisualLine.SuppressLineSpacing = !last;
+        var frame = new Border
         {
-            Background = row.Cells is { IsHeader: true } ? Theme.InlineCodeBackground : Theme.BackgroundColor,
-            Cursor = Cursors.IBeam
+            Background = header ? Theme.InlineCodeBackground : Brushes.Transparent,
+            BorderBrush = Theme.CodeBlockBorder,
+            BorderThickness = new Thickness(1, header ? 1 : 0, 1, header && !last ? 0 : 1),
+            CornerRadius = new CornerRadius(header ? 8 : 0, header ? 8 : 0, last ? 8 : 0, last ? 8 : 0),
+            Cursor = Cursors.IBeam,
+            SnapsToDevicePixels = true
         };
         // 使用视口宽度绑定，首次排版时视口可能尚未测量，窗口变宽后各行也应保持对齐。
-        grid.SetBinding(FrameworkElement.WidthProperty, new System.Windows.Data.Binding(nameof(FrameworkElement.ActualWidth))
+        frame.SetBinding(FrameworkElement.WidthProperty, new Binding(nameof(FrameworkElement.ActualWidth))
         {
             Source = CurrentContext.TextView
         });
 
         if (row.Cells == null)
         {
-            grid.Height = 3;
-            grid.Background = Theme.QuoteBorderColor;
+            // 对齐语法保留独立的文档行和光标位置，预览时收成表头下方的一条细线。
+            frame.Height = 1;
+            frame.BorderThickness = new Thickness(0);
+            if (row.Table.Count > 1)
+            {
+                frame.Background = Theme.CodeBlockBorder;
+            }
         }
         else
         {
-            PopulateRow(grid, line, row.Table, row.Cells);
+            frame.Child = CreateRow(line, row, row.Cells);
+            if (!header)
+            {
+                frame.MouseEnter += (_, _) => frame.Background = Theme.CodeBlockBackground;
+                frame.MouseLeave += (_, _) => frame.Background = Brushes.Transparent;
+            }
         }
 
-        return new TableRowElement(line.Length, grid);
+        return new TableRowElement(line.Length, frame);
     }
 
-    /// <summary>按分隔行对齐单元格。内容仅呈现纯文本，不执行嵌入的 HTML，也不加载外部资源。</summary>
-    private void PopulateRow(Grid grid, DocumentLine line, Table table, TableRow row)
+    /// <summary>各行共用列权重及 Markdown 对齐规则，单元格点击仍定位到原文中的首字符。</summary>
+    private Grid CreateRow(DocumentLine line, MarkdownTables.Row layout, TableRow row)
     {
-        using var output = new StringWriter();
+        var grid = new TableRowGrid();
         var positions = MarkdownTables.GetCells(model.GetLineState(line.LineNumber - 1));
-        var renderer = new HtmlRenderer(output)
-        {
-            EnableHtmlForBlock = false,
-            EnableHtmlForInline = false,
-            EnableHtmlEscape = false
-        };
         // 行内单元格数已由 Markdig 规范化，尾部竖线可能产生额外的列定义，不能按定义数建列。
         for (int column = 0; column < row.Count; column++)
         {
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
-            output.GetStringBuilder().Clear();
-            int sourceColumn = column < positions.Count ? positions[column].Start : line.Length;
-            if (row[column] is TableCell cell)
+            grid.ColumnDefinitions.Add(new ColumnDefinition
             {
-                renderer.WriteChildren(cell);
-            }
-
+                Width = new GridLength(layout.ColumnWeights[column], GridUnitType.Star)
+            });
+            int sourceColumn = column < positions.Count ? positions[column].Start : line.Length;
             var text = new TextBlock
             {
-                Text = output.ToString().Trim(),
                 FontWeight = row.IsHeader ? FontWeights.SemiBold : FontWeights.Normal,
-                Foreground = Theme.TextColor,
+                Foreground = row.IsHeader ? Theme.HeadingColor : Theme.TextColor,
+                VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
-                TextAlignment = table.ColumnDefinitions.ElementAtOrDefault(column)?.Alignment switch
+                TextAlignment = layout.Table.ColumnDefinitions.ElementAtOrDefault(column)?.Alignment switch
                 {
                     TableColumnAlign.Center => TextAlignment.Center,
                     TableColumnAlign.Right => TextAlignment.Right,
                     _ => TextAlignment.Left
                 }
             };
+            if (row[column] is TableCell cell)
+            {
+                foreach (var block in cell.OfType<LeafBlock>())
+                {
+                    if (block.Inline != null)
+                    {
+                        AppendInlines(text.Inlines, block.Inline);
+                    }
+                }
+            }
+
             var border = new Border
             {
                 Child = text,
-                Padding = new Thickness(7, 4, 7, 4),
-                BorderThickness = new Thickness(column == 0 ? 1 : 0, row.IsHeader ? 1 : 0, 1, 1),
-                BorderBrush = Theme.CodeBlockBorder,
-                Background = System.Windows.Media.Brushes.Transparent
+                Background = Brushes.Transparent
             };
             border.MouseLeftButtonDown += (_, e) =>
             {
@@ -116,10 +138,65 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
             Grid.SetColumn(border, column);
             grid.Children.Add(border);
         }
+
+        return grid;
+    }
+
+    /// <summary>仅把本地文本与强调样式映射为 WPF 行内元素，不解析 HTML 或加载外部资源。</summary>
+    private void AppendInlines(InlineCollection target, ContainerInline container)
+    {
+        foreach (var inline in container)
+        {
+            switch (inline)
+            {
+                case EmphasisInline emphasis:
+                    Span span = emphasis.DelimiterCount == 2 ? new Bold() : new Italic();
+                    AppendInlines(span.Inlines, emphasis);
+                    target.Add(span);
+                    break;
+                case ContainerInline nested:
+                    AppendInlines(target, nested);
+                    break;
+                case CodeInline code:
+                    target.Add(new Run(code.Content)
+                    {
+                        FontFamily = Theme.CodeFontFamily,
+                        Foreground = Theme.InlineCodeForeground,
+                        Background = Theme.InlineCodeBackground
+                    });
+                    break;
+                case LeafInline leaf:
+                    target.Add(MarkdownTables.GetLeafText(leaf));
+                    break;
+            }
+        }
+    }
+}
+
+/// <summary>窗口收窄时先压缩左右留白，按可用宽度为短列保留阅读空间。</summary>
+internal sealed class TableRowGrid : Grid
+{
+    protected override Size MeasureOverride(Size constraint)
+    {
+        if (ColumnDefinitions.Count > 0)
+        {
+            // 先为常见的三字表头留出空间，剩余宽度足够时再增加内边距。
+            double average = constraint.Width / ColumnDefinitions.Count;
+            double labelWidth = TextBlock.GetFontSize(this) * 3;
+            double padding = Math.Clamp((average - labelWidth) / 7, Math.Min(3, average / 8), 14);
+            double minimum = Math.Min(average, labelWidth + padding * 2);
+            for (int i = 0; i < ColumnDefinitions.Count; i++)
+            {
+                ColumnDefinitions[i].MinWidth = minimum;
+                ((Border)Children[i]).Padding = new Thickness(padding, 9, padding, 9);
+            }
+        }
+
+        return base.MeasureOverride(constraint);
     }
 }
 
 /// <summary>行转换器不能把单元格内部的 Markdown 字符偏移应用到整个表格占位元素。</summary>
-internal sealed class TableRowElement(int length, Grid grid) : InlineObjectElement(length, grid)
+internal sealed class TableRowElement(int length, Border frame) : InlineObjectElement(length, frame)
 {
 }

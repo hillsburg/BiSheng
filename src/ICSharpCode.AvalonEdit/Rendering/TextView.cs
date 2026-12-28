@@ -1208,7 +1208,7 @@ namespace ICSharpCode.AvalonEdit.Rendering
 							}
 							offset += span.Length;
 						}
-						pos.Y += textLine.Height + DefaultLineHeight * (LineSpacing - 1.0);
+                        pos.Y += textLine.Height + visualLine.LineGap;
 					}
 				}
 			}
