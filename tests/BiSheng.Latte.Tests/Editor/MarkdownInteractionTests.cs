@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -69,7 +69,7 @@ public sealed class MarkdownInteractionTests
         string? copied = null;
         renderer.CopyText = value => copied = value;
         var button = GetCopyButton(editor, 2);
-        Assert.DoesNotContain(GetLine(editor, 5).Elements.OfType<InlineObjectElement>(), item => item.Element is Button);
+        Assert.DoesNotContain(GetLine(editor, 5).Elements.OfType<InlineObjectElement>(), item => item.Element is CodeBlockHeader);
         editor.Document.Insert(editor.Document.GetLineByNumber(3).Offset + 2, "public ");
         editor.Select(0, 2);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -236,7 +236,7 @@ public sealed class MarkdownInteractionTests
         => editor.TextArea.TextView.GetOrConstructVisualLine(editor.Document.GetLineByNumber(number));
 
     private static Button GetCopyButton(TextEditor editor, int number)
-        => Assert.IsType<Button>(Assert.Single(GetLine(editor, number).Elements.OfType<InlineObjectElement>()).Element);
+        => Assert.IsType<CodeBlockHeader>(Assert.Single(GetLine(editor, number).Elements.OfType<InlineObjectElement>()).Element).CopyButton;
 
     /// <summary>从实际表格行中获取排版后的单元格文字。</summary>
     private static TextBlock[] GetCells(TextEditor editor, int number)

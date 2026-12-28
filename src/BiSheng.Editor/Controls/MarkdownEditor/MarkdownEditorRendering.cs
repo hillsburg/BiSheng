@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -43,7 +43,7 @@ internal sealed class MarkdownEditorRendering
         _imageRenderer.SetTextEditor(editor);
         _taskListRenderer = new TaskListRenderer(Model, editor, theme, taskTemplate);
         _headingMargin = new HeadingMargin(Model) { LabelBrush = theme.HeadingColor };
-        _syntaxCollapser = new SyntaxCollapser(Model) { QuoteBorderColor = theme.QuoteBorderColor };
+        _syntaxCollapser = new SyntaxCollapser(Model) { Theme = theme };
         _tableRenderer = new MarkdownTableRenderer(Model, editor, theme);
 
         var area = editor.TextArea;
@@ -90,7 +90,7 @@ internal sealed class MarkdownEditorRendering
         _imageRenderer.Theme = theme;
         _taskListRenderer.Theme = theme;
         _headingMargin.LabelBrush = theme.HeadingColor;
-        _syntaxCollapser.QuoteBorderColor = theme.QuoteBorderColor;
+        _syntaxCollapser.Theme = theme;
         _tableRenderer.Theme = theme;
     }
 

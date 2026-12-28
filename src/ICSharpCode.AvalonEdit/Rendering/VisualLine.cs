@@ -115,6 +115,9 @@ namespace ICSharpCode.AvalonEdit.Rendering
 		/// </summary>
 		public double Height { get; private set; }
 
+        /// <summary>行转换器在排版前设置的左右留白（设备无关像素），同样适用于自动折行。</summary>
+        public double HorizontalPadding { get; set; }
+
 		/// <summary>
 		/// Gets the Y position of the line. This is measured in device-independent pixels relative to the start of the document.
 		/// </summary>

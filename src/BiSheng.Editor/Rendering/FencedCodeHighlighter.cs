@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using BiSheng.Editor.Model;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Highlighting;
@@ -43,7 +43,7 @@ internal sealed class FencedCodeHighlighter(MarkdownDocumentModel model)
             }
         }
 
-        var block = _blocks.GetValue(opening, static key => new Block(ResolveLanguage(key)));
+        var block = _blocks.GetValue(opening, static key => new Block(ResolveLanguage(key.Fence.GetLanguage(key.RawText))));
         var result = block.Highlight(document, line, opening.LineNumber);
         if (result != null && line.Length <= MaxCachedLineLength)
         {
@@ -80,10 +80,9 @@ internal sealed class FencedCodeHighlighter(MarkdownDocumentModel model)
         return false;
     }
 
-    /// <summary>只读取围栏信息串的第一个词，使用本地内置语言及常用别名。</summary>
-    private static IHighlightingDefinition? ResolveLanguage(LineState opening)
+    /// <summary>顶栏与着色器共用本地内置语言及常用别名。</summary>
+    internal static IHighlightingDefinition? ResolveLanguage(string? language)
     {
-        string? language = opening.Fence.GetLanguage(opening.RawText);
         if (language == null)
         {
             return null;
