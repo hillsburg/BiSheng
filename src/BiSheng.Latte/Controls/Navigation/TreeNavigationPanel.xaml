@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="BiSheng.Latte.Controls.Navigation.TreeNavigationPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -42,7 +42,8 @@
                         HorizontalAlignment="Right"
                         Command="{Binding RevealActiveNoteInNavigationCommand}"
                         Style="{StaticResource NavLocateButton}">
-                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE1C4;" />
+                        <TextBlock Text="{StaticResource Icon.Locate}" Style="{StaticResource LineIcon}"
+                              Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
                 </Grid>
             </Border>
@@ -79,18 +80,18 @@
                     PreviewMouseLeftButtonDown="FavoritesList_PreviewMouseLeftButtonDown">
                     <ListBox.Resources>
                         <DataTemplate DataType="{x:Type vm:FolderNode}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Margin="0,0,6,0" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                    Foreground="{DynamicResource Brush.Accent}" Text="&#xE8B7;" />
+                            <DockPanel>
+                                <TextBlock Margin="0,0,6,0" Style="{StaticResource LineIcon}"
+                                    Text="{StaticResource Icon.Folder}" Foreground="{DynamicResource Brush.Accent}" />
                                 <TextBlock FontSize="13" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
+                            </DockPanel>
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:NoteItemViewModel}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Margin="0,0,6,0" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                    Foreground="{DynamicResource Brush.TextSecondary}" Text="&#xE8A5;" />
+                            <DockPanel>
+                                <TextBlock Margin="0,0,6,0" Style="{StaticResource LineIcon}"
+                                    Text="{StaticResource Icon.Note}" />
                                 <TextBlock FontSize="13" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
+                            </DockPanel>
                         </DataTemplate>
                     </ListBox.Resources>
                 </ListBox>
@@ -110,9 +111,8 @@
                 <TreeView.Resources>
                     <HierarchicalDataTemplate DataType="{x:Type vm:FolderNode}" ItemsSource="{Binding Children}">
                         <StackPanel Margin="2,2" Orientation="Horizontal">
-                            <TextBlock Margin="0,0,8,0" VerticalAlignment="Center"
-                                FontFamily="Segoe MDL2 Assets" FontSize="14"
-                                Foreground="{DynamicResource Brush.Accent}" Text="&#xE8B7;" />
+                            <TextBlock Margin="0,0,8,0" Style="{StaticResource LineIcon}"
+                                Text="{StaticResource Icon.Folder}" Foreground="{DynamicResource Brush.Accent}" />
                             <TextBlock VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource Brush.Text}"
                                 Text="{Binding Name}">
                                 <TextBlock.Style>
@@ -126,11 +126,11 @@
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
-                            <TextBlock Margin="4,0,0,0" FontFamily="Segoe MDL2 Assets" FontSize="11"
-                                Foreground="{DynamicResource Brush.Accent}" Text="&#xE718;"
+                            <TextBlock Margin="4,0,0,0" Style="{StaticResource NavMarkerIcon}"
+                                Text="{StaticResource Icon.Pin}"
                                 Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}" />
-                            <TextBlock Margin="2,0,0,0" FontFamily="Segoe MDL2 Assets" FontSize="11"
-                                Foreground="{DynamicResource Brush.Accent}" Text="&#xE735;"
+                            <TextBlock Margin="2,0,0,0" Style="{StaticResource NavMarkerIcon}"
+                                Text="{StaticResource Icon.Favorite}"
                                 Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVis}}" />
                             <TextBox Width="140" Padding="2,1" VerticalContentAlignment="Center"
                                 local:TextBoxAutoSelect.IsEnabled="True" FontSize="13"
@@ -152,9 +152,8 @@
                     </HierarchicalDataTemplate>
                     <DataTemplate DataType="{x:Type vm:NoteItemViewModel}">
                         <StackPanel Margin="16,2,2,2" Orientation="Horizontal">
-                            <TextBlock Margin="0,0,8,0" VerticalAlignment="Center"
-                                FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                Foreground="{DynamicResource Brush.TextSecondary}" Text="&#xE8A5;" />
+                            <TextBlock Margin="0,0,8,0" Style="{StaticResource LineIcon}"
+                                Text="{StaticResource Icon.Note}" />
                             <TextBlock VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource Brush.Text}"
                                 Text="{Binding Title}" TextTrimming="CharacterEllipsis">
                                 <TextBlock.Style>
@@ -168,11 +167,11 @@
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
-                            <TextBlock Margin="4,0,0,0" FontFamily="Segoe MDL2 Assets" FontSize="11"
-                                Foreground="{DynamicResource Brush.Accent}" Text="&#xE718;"
+                            <TextBlock Margin="4,0,0,0" Style="{StaticResource NavMarkerIcon}"
+                                Text="{StaticResource Icon.Pin}"
                                 Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}" />
-                            <TextBlock Margin="2,0,0,0" FontFamily="Segoe MDL2 Assets" FontSize="11"
-                                Foreground="{DynamicResource Brush.Accent}" Text="&#xE735;"
+                            <TextBlock Margin="2,0,0,0" Style="{StaticResource NavMarkerIcon}"
+                                Text="{StaticResource Icon.Favorite}"
                                 Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVis}}" />
                             <TextBox Width="140" Padding="2,1" VerticalContentAlignment="Center"
                                 local:TextBoxAutoSelect.IsEnabled="True" FontSize="13"

@@ -201,8 +201,10 @@ namespace BiSheng.Editor.Controls.MarkdownEditor
         {
             // 编辑行首空白时不应改变后续自动折行的缩进。
             Editor.Options.InheritWordWrapIndentation = false;
-            _rendering = new MarkdownEditorRendering(Editor, _theme,
-                (ControlTemplate)Resources["TaskCheckBoxTemplate"], ImageResolver);
+            // 图标模板由宿主可选提供，独立编辑器沿用自带的复选框。
+            var taskTemplate = TryFindResource("Editor.TaskCheckBoxTemplate") as ControlTemplate
+                ?? (ControlTemplate)Resources["TaskCheckBoxTemplate"];
+            _rendering = new MarkdownEditorRendering(Editor, _theme, taskTemplate, ImageResolver);
             UpdateHeadingFolding();
             FindBar.Attach(Editor, offset => _folding?.Reveal(offset));
 

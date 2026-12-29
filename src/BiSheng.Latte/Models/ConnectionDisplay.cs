@@ -1,4 +1,4 @@
-using BiSheng.Latte.Services;
+﻿using BiSheng.Latte.Services;
 
 namespace BiSheng.Latte.Models;
 
@@ -36,10 +36,10 @@ public enum ConnectionDisplayState
     Synced,
 }
 
-/// <summary>连接状态展示模型：短标签、底栏文案、详情、主题 Brush 键与图标</summary>
+/// <summary>连接状态展示模型：短标签、底栏文案、详情、主题 Brush 键</summary>
 public sealed class ConnectionDisplayInfo
 {
-    /// <summary>当前状态</summary>
+    /// <summary>状态名同时对应 IconResources.xaml 中的 Icon.* 资源，由视图解析字形。</summary>
     public ConnectionDisplayState State { get; init; }
 
     /// <summary>工具栏短标签</summary>
@@ -54,9 +54,6 @@ public sealed class ConnectionDisplayInfo
     /// <summary>DynamicResource 键（Brush.Success 等）</summary>
     public string BrushKey { get; init; } = ThemeBrushKeys.TextMuted;
 
-    /// <summary>Segoe MDL2 Assets 图标</summary>
-    public string IconGlyph { get; init; } = "\uE946";
-
     /// <summary>点击入口是否打开冲突解决（否则打开同步设置）</summary>
     public bool OpensConflicts { get; init; }
 
@@ -68,7 +65,6 @@ public sealed class ConnectionDisplayInfo
         StatusBarText = "未配置服务器",
         DetailText = "未配置服务器，笔记仅保存在本机。",
         BrushKey = ThemeBrushKeys.TextMuted,
-        IconGlyph = "\uE703",
         OpensConflicts = false,
     };
 }
@@ -100,7 +96,6 @@ public static class ConnectionDisplayResolver
                 $"{label} · 点击处理",
                 $"有 {conflictCount} 处同步冲突待处理。点击连接状态可打开冲突解决。",
                 ThemeBrushKeys.Danger,
-                "\uE7BA",
                 auth,
                 opensConflicts: true);
         }
@@ -113,7 +108,6 @@ public static class ConnectionDisplayResolver
                 PreferActivity(activityMessage, "离线模式"),
                 "未配置完整服务器凭据，笔记仅保存在本机。",
                 ThemeBrushKeys.TextMuted,
-                "\uE709",
                 auth);
         }
 
@@ -125,7 +119,6 @@ public static class ConnectionDisplayResolver
                 PreferActivity(activityMessage, "同步已关闭"),
                 "凭据已保留，同步功能已关闭。可在「同步与安全 → 连接」重新启用。",
                 ThemeBrushKeys.Accent,
-                "\uE769",
                 auth);
         }
 
@@ -137,7 +130,6 @@ public static class ConnectionDisplayResolver
                 PreferActivity(activityMessage, "未配置服务器"),
                 "尚未配置服务器地址与 API Key。",
                 ThemeBrushKeys.TextMuted,
-                "\uE703",
                 auth);
         }
 
@@ -153,7 +145,6 @@ public static class ConnectionDisplayResolver
                     ? "正在将本地变更推送到服务器…"
                     : "正在从服务器拉取变更…",
                 ThemeBrushKeys.Accent,
-                "\uE895",
                 auth);
         }
 
@@ -165,7 +156,6 @@ public static class ConnectionDisplayResolver
                 PreferActivity(activityMessage, "无法连接服务器"),
                 "无法连接服务器，请检查地址、API Key 或网络。",
                 ThemeBrushKeys.Danger,
-                "\uE783",
                 auth);
         }
 
@@ -180,7 +170,6 @@ public static class ConnectionDisplayResolver
                 PreferActivity(activityMessage, "同步失败，待重试"),
                 errorDetail,
                 ThemeBrushKeys.Danger,
-                "\uE946",
                 auth);
         }
 
@@ -198,7 +187,6 @@ public static class ConnectionDisplayResolver
                     PreferActivity(activityMessage, $"有 {pendingChangeCount} 条未推送"),
                     $"本地还有 {pendingChangeCount} 条变更尚未推送到服务器，将自动重试。当前不代表已全部上云。",
                     ThemeBrushKeys.Accent,
-                    "\uE898",
                     auth);
             }
 
@@ -208,7 +196,6 @@ public static class ConnectionDisplayResolver
                 PreferActivity(activityMessage, "已同步"),
                 "已与服务器连接，本地无待推送变更。",
                 ThemeBrushKeys.Success,
-                "\uE73E",
                 auth);
         }
 
@@ -218,7 +205,6 @@ public static class ConnectionDisplayResolver
             PreferActivity(activityMessage, "等待连接验证"),
             "凭据已保存，正在等待连接验证。",
             ThemeBrushKeys.Accent,
-            "\uE895",
             auth);
     }
 
@@ -239,7 +225,6 @@ public static class ConnectionDisplayResolver
         string statusBarText,
         string detail,
         string brushKey,
-        string icon,
         AuthService auth,
         bool opensConflicts = false)
     {
@@ -250,7 +235,6 @@ public static class ConnectionDisplayResolver
             StatusBarText = statusBarText,
             DetailText = AppendAccountDetail(detail, auth),
             BrushKey = brushKey,
-            IconGlyph = icon,
             OpensConflicts = opensConflicts,
         };
     }

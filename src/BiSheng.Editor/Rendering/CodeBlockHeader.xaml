@@ -37,13 +37,14 @@
                     Background="{TemplateBinding Background}"
                     CornerRadius="4">
                     <StackPanel Orientation="Horizontal">
-                        <Path
-                            Margin="0,0,5,0"
-                            VerticalAlignment="Center"
-                            Data="M 4,4 H 12 V 13 H 4 Z M 1,10 V 1 H 9"
-                            Stroke="{TemplateBinding Foreground}"
-                            StrokeLineJoin="Round"
-                            StrokeThickness="1.2" />
+                        <!-- 宿主可提供复制图标模板，单独使用编辑器时显示内置路径。 -->
+                        <ContentPresenter Margin="0,0,5,0" VerticalAlignment="Center"
+                                          ContentTemplate="{DynamicResource Editor.CodeCopyTemplate}">
+                            <ContentPresenter.Content>
+                                <Path Data="M 4,4 H 12 V 13 H 4 Z M 1,10 V 1 H 9"
+                                      Stroke="{TemplateBinding Foreground}" StrokeLineJoin="Round" StrokeThickness="1.2" />
+                            </ContentPresenter.Content>
+                        </ContentPresenter>
                         <ContentPresenter VerticalAlignment="Center" />
                     </StackPanel>
                 </Border>

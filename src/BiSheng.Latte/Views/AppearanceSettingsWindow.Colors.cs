@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using BiSheng.Latte.Controls;
@@ -15,7 +15,7 @@ public partial class AppearanceSettingsWindow
     /// <summary>
     /// 界面配色按 UI 区域分组（string 为分组标题，元组为一行颜色），辅助色由 DeriveAuxiliaryColors 自动推导。
     /// SurfaceAlt 同时用于状态栏与导航搜索框；右键菜单复用 Surface / Hover / Danger，无需单独配色。
-    /// 推导项：BorderLight, AccentHover, SelectedBorder, ToolbarHover, ToolbarIcon
+    /// 工具栏图标色由用户指定，浅边框、强调色悬停和工具栏悬停色自动推导。
     /// </summary>
     private static readonly object[] GlobalColorSpec =
     [

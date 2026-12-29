@@ -73,8 +73,8 @@
             <Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
             <Setter Property="CornerRadius" Value="2"/>
         </Style>
-        <Style x:Key="TreePreviewIcon" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="10"/>
+        <Style x:Key="TreePreviewIcon" TargetType="TextBlock" BasedOn="{StaticResource LineIcon}">
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="Margin" Value="0,0,4,0"/>
         </Style>
 
@@ -342,22 +342,22 @@
                                 <Border Style="{StaticResource LayoutModePreview}">
                                     <StackPanel Margin="8,6">
                                         <StackPanel Orientation="Horizontal" Margin="0,2">
-                                            <TextBlock Text="📁" Style="{StaticResource TreePreviewIcon}"/>
+                                            <TextBlock Text="{StaticResource Icon.Folder}" Style="{StaticResource TreePreviewIcon}" Foreground="{DynamicResource Brush.Accent}"/>
                                             <Border Style="{StaticResource PreviewBlock}" Opacity="0.25"
                                                     Height="8" Width="40"/>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="12,2">
-                                            <TextBlock Text="📄" Style="{StaticResource TreePreviewIcon}"/>
+                                            <TextBlock Text="{StaticResource Icon.Note}" Style="{StaticResource TreePreviewIcon}"/>
                                             <Border Style="{StaticResource PreviewBlock}" Opacity="0.15"
                                                     Height="8" Width="32"/>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="12,2">
-                                            <TextBlock Text="📄" Style="{StaticResource TreePreviewIcon}"/>
+                                            <TextBlock Text="{StaticResource Icon.Note}" Style="{StaticResource TreePreviewIcon}"/>
                                             <Border Style="{StaticResource PreviewBlock}" Opacity="0.15"
                                                     Height="8" Width="36"/>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,2">
-                                            <TextBlock Text="📁" Style="{StaticResource TreePreviewIcon}"/>
+                                            <TextBlock Text="{StaticResource Icon.Folder}" Style="{StaticResource TreePreviewIcon}" Foreground="{DynamicResource Brush.Accent}"/>
                                             <Border Style="{StaticResource PreviewBlock}" Opacity="0.25"
                                                     Height="8" Width="36"/>
                                         </StackPanel>

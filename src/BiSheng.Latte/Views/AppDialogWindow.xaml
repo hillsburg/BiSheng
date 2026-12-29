@@ -1,4 +1,4 @@
-<Window
+﻿<Window
     x:Class="BiSheng.Latte.Views.AppDialogWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -53,11 +53,10 @@
                             x:Name="IconText"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            FontFamily="{StaticResource UIFont}"
-                            FontSize="18"
-                            FontWeight="SemiBold"
+                            Style="{StaticResource LineIcon}"
+                            FontSize="28"
                             Foreground="{DynamicResource Brush.Accent}"
-                            Text="i" />
+                            Text="{StaticResource Icon.DialogDefault}" />
                     </Border>
                     <TextBlock
                         x:Name="TitleText"

@@ -14,8 +14,8 @@ namespace BiSheng.Editor.Controls.MarkdownEditor.Themes
         public double BaseFontSize { get; set; } = 14.0;
 
         // 基础颜色
-        public Brush TextColor { get; set; } = new SolidColorBrush(Color.FromRgb(51, 51, 51));
-        public Brush BackgroundColor { get; set; } = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+        public Brush TextColor { get; set; } = new SolidColorBrush(Color.FromRgb(0x27, 0x37, 0x4B));
+        public Brush BackgroundColor { get; set; } = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
 
         // 标题样式
         public double Heading1FontSize { get; set; } = 28.0;
@@ -24,30 +24,30 @@ namespace BiSheng.Editor.Controls.MarkdownEditor.Themes
         public double Heading4FontSize { get; set; } = 18.0;
         public double Heading5FontSize { get; set; } = 16.0;
         public double Heading6FontSize { get; set; } = 14.0;
-        public Brush HeadingColor { get; set; } = new SolidColorBrush(Color.FromRgb(26, 26, 26));
+        public Brush HeadingColor { get; set; } = new SolidColorBrush(Color.FromRgb(0x18, 0x28, 0x3E));
 
         // 代码块
-        public Brush InlineCodeBackground { get; set; } = new SolidColorBrush(Color.FromRgb(243, 243, 243));
-        public Brush InlineCodeForeground { get; set; } = new SolidColorBrush(Color.FromRgb(199, 37, 78));
-        public Brush CodeBlockBackground { get; set; } = new SolidColorBrush(Color.FromRgb(248, 248, 248));
-        public Brush CodeBlockBorder { get; set; } = new SolidColorBrush(Color.FromRgb(220, 220, 220));
+        public Brush InlineCodeBackground { get; set; } = new SolidColorBrush(Color.FromRgb(0xF3, 0xF6, 0xFA));
+        public Brush InlineCodeForeground { get; set; } = new SolidColorBrush(Color.FromRgb(0x22, 0x5F, 0xAA));
+        public Brush CodeBlockBackground { get; set; } = new SolidColorBrush(Color.FromRgb(0xF9, 0xFA, 0xFC));
+        public Brush CodeBlockBorder { get; set; } = new SolidColorBrush(Color.FromRgb(0xD9, 0xE2, 0xEE));
 
         // 引用块
-        public Brush QuoteBorderColor { get; set; } = new SolidColorBrush(Color.FromRgb(200, 200, 200));
-        public Brush QuoteTextColor { get; set; } = new SolidColorBrush(Color.FromRgb(119, 119, 119));
-        public Brush QuoteBackground { get; set; } = new SolidColorBrush(Color.FromRgb(249, 249, 249));
+        public Brush QuoteBorderColor { get; set; } = new SolidColorBrush(Color.FromRgb(0x22, 0x5F, 0xAA));
+        public Brush QuoteTextColor { get; set; } = new SolidColorBrush(Color.FromRgb(0x2B, 0x51, 0x83));
+        public Brush QuoteBackground { get; set; } = new SolidColorBrush(Color.FromRgb(0xEF, 0xF5, 0xFD));
 
         // 链接
-        public Brush LinkColor { get; set; } = new SolidColorBrush(Color.FromRgb(0, 122, 204));
+        public Brush LinkColor { get; set; } = new SolidColorBrush(Color.FromRgb(0x22, 0x5F, 0xAA));
 
         // 分割线
-        public Brush HorizontalRuleColor { get; set; } = new SolidColorBrush(Color.FromRgb(200, 200, 200));
+        public Brush HorizontalRuleColor { get; set; } = new SolidColorBrush(Color.FromRgb(0xD9, 0xE2, 0xEE));
 
         // 光标
-        public Brush CaretColor { get; set; } = new SolidColorBrush(Color.FromRgb(51, 51, 51));
+        public Brush CaretColor { get; set; } = new SolidColorBrush(Color.FromRgb(0x27, 0x37, 0x4B));
 
         // 列表
-        public Brush BulletColor { get; set; } = new SolidColorBrush(Color.FromRgb(100, 100, 100));
+        public Brush BulletColor { get; set; } = new SolidColorBrush(Color.FromRgb(0x22, 0x5F, 0xAA));
 
         /// <summary>
         /// 默认浅色主题
@@ -59,20 +59,20 @@ namespace BiSheng.Editor.Controls.MarkdownEditor.Themes
         /// </summary>
         public static MarkdownTheme Dark => new MarkdownTheme
         {
-            TextColor = new SolidColorBrush(Color.FromRgb(220, 220, 220)),
-            BackgroundColor = new SolidColorBrush(Color.FromRgb(30, 30, 30)),
-            HeadingColor = new SolidColorBrush(Color.FromRgb(240, 240, 240)),
-            InlineCodeBackground = new SolidColorBrush(Color.FromRgb(50, 50, 50)),
-            InlineCodeForeground = new SolidColorBrush(Color.FromRgb(230, 100, 130)),
-            CodeBlockBackground = new SolidColorBrush(Color.FromRgb(40, 40, 40)),
-            CodeBlockBorder = new SolidColorBrush(Color.FromRgb(60, 60, 60)),
-            QuoteBorderColor = new SolidColorBrush(Color.FromRgb(80, 80, 80)),
-            QuoteTextColor = new SolidColorBrush(Color.FromRgb(170, 170, 170)),
-            QuoteBackground = new SolidColorBrush(Color.FromRgb(35, 35, 35)),
-            HorizontalRuleColor = new SolidColorBrush(Color.FromRgb(80, 80, 80)),
-            BulletColor = new SolidColorBrush(Color.FromRgb(150, 150, 150)),
-            LinkColor = new SolidColorBrush(Color.FromRgb(86, 156, 214)),
-            CaretColor = new SolidColorBrush(Color.FromRgb(220, 220, 220)),
+            TextColor = new SolidColorBrush(Color.FromRgb(0xDB, 0xDD, 0xE1)),
+            BackgroundColor = new SolidColorBrush(Color.FromRgb(0x21, 0x23, 0x27)),
+            HeadingColor = new SolidColorBrush(Color.FromRgb(0xF5, 0xF1, 0xE9)),
+            InlineCodeBackground = new SolidColorBrush(Color.FromRgb(0x2B, 0x2E, 0x34)),
+            InlineCodeForeground = new SolidColorBrush(Color.FromRgb(0xE3, 0xB8, 0x80)),
+            CodeBlockBackground = new SolidColorBrush(Color.FromRgb(0x1E, 0x20, 0x24)),
+            CodeBlockBorder = new SolidColorBrush(Color.FromRgb(0x39, 0x3D, 0x44)),
+            QuoteBorderColor = new SolidColorBrush(Color.FromRgb(0xE3, 0xB8, 0x80)),
+            QuoteTextColor = new SolidColorBrush(Color.FromRgb(0xE7, 0xC6, 0x97)),
+            QuoteBackground = new SolidColorBrush(Color.FromRgb(0x30, 0x2D, 0x2B)),
+            HorizontalRuleColor = new SolidColorBrush(Color.FromRgb(0x39, 0x3D, 0x44)),
+            BulletColor = new SolidColorBrush(Color.FromRgb(0xE3, 0xB8, 0x80)),
+            LinkColor = new SolidColorBrush(Color.FromRgb(0xE3, 0xB8, 0x80)),
+            CaretColor = new SolidColorBrush(Color.FromRgb(0xDB, 0xDD, 0xE1)),
         };
 
         /// <summary>
@@ -80,20 +80,20 @@ namespace BiSheng.Editor.Controls.MarkdownEditor.Themes
         /// </summary>
         public static MarkdownTheme Latte => new MarkdownTheme
         {
-            TextColor = new SolidColorBrush(Color.FromRgb(60, 50, 40)),
-            BackgroundColor = new SolidColorBrush(Color.FromRgb(255, 252, 248)),
-            HeadingColor = new SolidColorBrush(Color.FromRgb(44, 37, 32)),
-            InlineCodeBackground = new SolidColorBrush(Color.FromRgb(242, 236, 227)),
-            InlineCodeForeground = new SolidColorBrush(Color.FromRgb(166, 124, 82)),
-            CodeBlockBackground = new SolidColorBrush(Color.FromRgb(248, 244, 239)),
-            CodeBlockBorder = new SolidColorBrush(Color.FromRgb(221, 212, 200)),
-            QuoteBorderColor = new SolidColorBrush(Color.FromRgb(196, 166, 125)),
-            QuoteTextColor = new SolidColorBrush(Color.FromRgb(138, 125, 112)),
-            QuoteBackground = new SolidColorBrush(Color.FromRgb(250, 246, 241)),
-            LinkColor = new SolidColorBrush(Color.FromRgb(166, 124, 82)),
-            HorizontalRuleColor = new SolidColorBrush(Color.FromRgb(221, 212, 200)),
-            BulletColor = new SolidColorBrush(Color.FromRgb(166, 124, 82)),
-            CaretColor = new SolidColorBrush(Color.FromRgb(60, 50, 40)),
+            TextColor = new SolidColorBrush(Color.FromRgb(0x42, 0x36, 0x2B)),
+            BackgroundColor = new SolidColorBrush(Color.FromRgb(0xFF, 0xFC, 0xF8)),
+            HeadingColor = new SolidColorBrush(Color.FromRgb(0x30, 0x24, 0x1A)),
+            InlineCodeBackground = new SolidColorBrush(Color.FromRgb(0xF4, 0xEB, 0xDF)),
+            InlineCodeForeground = new SolidColorBrush(Color.FromRgb(0x85, 0x56, 0x2F)),
+            CodeBlockBackground = new SolidColorBrush(Color.FromRgb(0xFB, 0xF7, 0xF0)),
+            CodeBlockBorder = new SolidColorBrush(Color.FromRgb(0xE1, 0xD5, 0xC5)),
+            QuoteBorderColor = new SolidColorBrush(Color.FromRgb(0x85, 0x56, 0x2F)),
+            QuoteTextColor = new SolidColorBrush(Color.FromRgb(0x69, 0x47, 0x2C)),
+            QuoteBackground = new SolidColorBrush(Color.FromRgb(0xF6, 0xEE, 0xE3)),
+            LinkColor = new SolidColorBrush(Color.FromRgb(0x85, 0x56, 0x2F)),
+            HorizontalRuleColor = new SolidColorBrush(Color.FromRgb(0xE1, 0xD5, 0xC5)),
+            BulletColor = new SolidColorBrush(Color.FromRgb(0x85, 0x56, 0x2F)),
+            CaretColor = new SolidColorBrush(Color.FromRgb(0x42, 0x36, 0x2B)),
         };
     }
 }
