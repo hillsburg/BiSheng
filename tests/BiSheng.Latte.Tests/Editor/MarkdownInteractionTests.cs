@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using BiSheng.Editor.Controls.MarkdownEditor.Themes;
 using BiSheng.Editor.Controls.MarkdownEditor;
 using BiSheng.Editor.Rendering;
+using BiSheng.Latte.Models;
 using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Rendering;
 
@@ -374,21 +375,88 @@ public sealed class MarkdownInteractionTests
     [StaFact]
     public void Table_PinsHeaderOnlyInsideScrolledTable()
     {
-        var editor = CreateEditor("日期 | 备注\n--- | ---\n" + string.Concat(Enumerable.Repeat("2026-12-28 | 事项\n", 24))
+        var editor = CreateEditor("日期 | [备注](https://example.org)\n--- | ---\n"
+            + string.Concat(Enumerable.Repeat("2026-12-28 | 事项\n", 24))
             + "\n" + string.Concat(Enumerable.Repeat("正文\n", 20)));
         var view = editor.TextArea.TextView;
         var scroll = (IScrollInfo)view;
         scroll.CanVerticallyScroll = true;
         ArrangeTable(editor, 360, 200);
         var layout = GetGrid(editor, 1).Layout;
+        var regularLink = Assert.IsType<Span>(GetCells(editor, 1)[1].Inlines.FirstInline);
         scroll.SetVerticalOffset(190);
         ArrangeTable(editor, 360, 200);
         var pinned = Assert.Single(view.Layers.OfType<Border>(), border => border.Child is TableRowGrid);
         Assert.Equal(Visibility.Visible, pinned.Visibility);
-        Assert.Same(layout, Assert.IsType<TableRowGrid>(pinned.Child).Layout);
+        var pinnedGrid = Assert.IsType<TableRowGrid>(pinned.Child);
+        Assert.Same(layout, pinnedGrid.Layout);
+        var pinnedCell = Assert.IsType<TextBlock>(Assert.IsType<Border>(pinnedGrid.Children[1]).Child);
+        var pinnedLink = Assert.IsType<Span>(pinnedCell.Inlines.FirstInline);
+        Assert.Same(regularLink.Foreground, pinnedLink.Foreground);
         scroll.SetVerticalOffset(scroll.ExtentHeight);
         ArrangeTable(editor, 360, 200);
         Assert.NotEqual(Visibility.Visible, pinned.Visibility);
+    }
+
+    /// <summary>四套内置主题在同一个编辑器内切换后，链接、滚动条滑块和悬停反馈都采用当前主题。</summary>
+    [StaFact]
+    public void Table_InteractionColorsFollowThemeWithReadableContrast()
+    {
+        var control = new MarkdownEditorControl
+        {
+            Text = "[日期](https://example.org) | 金额 | 进度 | 工时\n--- | ---: | ---: | ---:\n"
+                + "[明细](https://example.org) | ¥12,800.00 | 75.98% | 18:32"
+        };
+        var editor = control.TextEditor;
+        editor.ApplyTemplate();
+        control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        var themes = new[] { ThemeDefinition.LightPreset(), ThemeDefinition.DarkPreset(),
+            ThemeDefinition.LattePreset(), ThemeDefinition.HanmoShuxiangPreset() };
+        var previous = new HashSet<(Color HeaderLink, Color BodyLink, Color Thumb, Color Hover)>();
+
+        foreach (var preset in themes)
+        {
+            var theme = preset.ToMarkdownTheme();
+            control.Theme = theme;
+            ArrangeTable(editor, 165, 400);
+            var header = Assert.IsType<Border>(GetGrid(editor, 1).Parent);
+            var data = GetGrid(editor, 3);
+            var frame = Assert.IsType<Border>(data.Parent);
+            var scroll = Assert.Single(data.Children.OfType<ScrollBar>());
+            var headerLink = Assert.IsType<Span>(GetCells(editor, 1)[0].Inlines.FirstInline);
+            var bodyLink = Assert.IsType<Span>(GetCells(editor, 3)[0].Inlines.FirstInline);
+
+            Assert.Same(theme.InlineCodeBackground, header.Background);
+            Assert.Same(theme.InlineCodeBackground, scroll.Background);
+            Assert.Same(theme.LinkColor, editor.TextArea.TextView.LinkTextForegroundBrush);
+            Assert.Equal(Visibility.Visible, scroll.Visibility);
+            AssertReadable(headerLink.Foreground, header.Background, 4.5);
+            AssertReadable(bodyLink.Foreground, theme.BackgroundColor, 4.5);
+            AssertReadable(scroll.Foreground, scroll.Background, 3);
+
+            frame.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+            var hover = frame.Background;
+            AssertReadable(hover, theme.BackgroundColor, 1.08);
+            AssertReadable(bodyLink.Foreground, hover, 4.5);
+            frame.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
+            Assert.Same(Brushes.Transparent, frame.Background);
+
+            Assert.True(previous.Add((GetColor(headerLink.Foreground), GetColor(bodyLink.Foreground),
+                GetColor(scroll.Foreground), GetColor(hover))), preset.Name);
+        }
+
+        // 直接测量控件最终使用的画刷，避免仅检查派生颜色而遗漏渲染绑定。
+        static void AssertReadable(Brush foreground, Brush background, double threshold)
+        {
+            double fg = GetLuminance(GetColor(foreground));
+            double bg = GetLuminance(GetColor(background));
+            double actual = (Math.Max(fg, bg) + 0.05) / (Math.Min(fg, bg) + 0.05);
+            Assert.True(actual >= threshold, $"{GetColor(foreground)} 与 {GetColor(background)} 的对比度为 {actual:F2}，目标为 {threshold:F2}");
+        }
+
+        static Color GetColor(Brush brush) => Assert.IsType<SolidColorBrush>(brush).Color;
+
+        static double GetLuminance(Color color) => 0.2126 * color.ScR + 0.7152 * color.ScG + 0.0722 * color.ScB;
     }
 
     /// <summary>仅有效网页地址带导航样式，长说明换行时其他单元格贴齐首行。</summary>

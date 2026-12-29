@@ -23,9 +23,21 @@ namespace BiSheng.Editor.Rendering;
 internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEditor editor, MarkdownTheme theme)
     : VisualLineElementGenerator
 {
-    internal MarkdownTheme Theme { get; set; } = theme;
+    private MarkdownTheme _theme = theme;
+    private MarkdownTablePalette _palette = MarkdownTablePalette.FromTheme(theme);
     private int _currentLine = -1;
     private (MarkdownTables.Row Row, int Index, int Column)? _pendingEdit;
+
+    /// <summary>同步更新表格交互配色，已有列宽布局继续由编辑器按需复用。</summary>
+    internal MarkdownTheme Theme
+    {
+        get => _theme;
+        set
+        {
+            _theme = value;
+            _palette = MarkdownTablePalette.FromTheme(value);
+        }
+    }
 
     /// <summary>正在编辑的行直接显示源码，离开该行时才把最终内容计入列宽，避免每个按键推动其他列。</summary>
     internal int CurrentLine
@@ -206,7 +218,7 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
             frame.Child = CreateRow(line, row, row.Cells, layout, last);
             if (!header)
             {
-                frame.MouseEnter += (_, _) => frame.Background = Theme.CodeBlockBackground;
+                frame.MouseEnter += (_, _) => frame.Background = _palette.RowHover;
                 frame.MouseLeave += (_, _) => frame.Background = Brushes.Transparent;
             }
         }
@@ -220,6 +232,7 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
     {
         var grid = new TableRowGrid(layout);
         var positions = MarkdownTables.GetCells(model.GetLineState(line.LineNumber - 1));
+        var linkColor = row.IsHeader ? _palette.HeaderLink : _palette.BodyLink;
         // 行内单元格数已由 Markdig 规范化，尾部竖线可能产生额外的列定义，不能按定义数建列。
         for (int column = 0; column < row.Count; column++)
         {
@@ -246,7 +259,7 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
                 {
                     if (block.Inline != null)
                     {
-                        AppendInlines(text.Inlines, block.Inline, grid, column);
+                        AppendInlines(text.Inlines, block.Inline, grid, column, linkColor);
                     }
                 }
             }
@@ -274,7 +287,8 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
 
         if (last)
         {
-            grid.AddScrollBar(Theme, editor.TryFindResource("TableScrollBarTemplate") as ControlTemplate);
+            grid.AddScrollBar(Theme.InlineCodeBackground, _palette.ScrollThumb,
+                editor.TryFindResource("TableScrollBarTemplate") as ControlTemplate);
         }
 
         return grid;
@@ -332,7 +346,7 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
     }
 
     /// <summary>仅把本地文本与强调样式映射为 WPF 行内元素，不解析 HTML 或加载外部资源。</summary>
-    private void AppendInlines(InlineCollection target, ContainerInline container, TableRowGrid grid, int column)
+    private void AppendInlines(InlineCollection target, ContainerInline container, TableRowGrid grid, int column, Brush linkColor)
     {
         foreach (var inline in container)
         {
@@ -340,21 +354,21 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
             {
                 case EmphasisInline emphasis:
                     Span span = emphasis.DelimiterCount == 2 ? new Bold() : new Italic();
-                    AppendInlines(span.Inlines, emphasis, grid, column);
+                    AppendInlines(span.Inlines, emphasis, grid, column, linkColor);
                     target.Add(span);
                     break;
                 case LinkInline { IsImage: false } link when MarkdownLinkRenderer.GetWebUri(link.Url) is { } uri:
-                    var label = CreateLink(uri);
-                    AppendInlines(label.Inlines, link, grid, column);
+                    var label = CreateLink(uri, linkColor);
+                    AppendInlines(label.Inlines, link, grid, column, linkColor);
                     target.Add(label);
                     break;
                 case AutolinkInline autoLink when MarkdownLinkRenderer.GetWebUri(autoLink.Url) is { } address:
-                    var automatic = CreateLink(address);
+                    var automatic = CreateLink(address, linkColor);
                     automatic.Inlines.Add(autoLink.Url);
                     target.Add(automatic);
                     break;
                 case ContainerInline nested:
-                    AppendInlines(target, nested, grid, column);
+                    AppendInlines(target, nested, grid, column, linkColor);
                     break;
                 case CodeInline code:
                     var chip = new Border
@@ -381,11 +395,11 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
     }
 
     /// <summary>普通点击仍交给单元格定位源码，只有 Ctrl+单击才发起网页导航。</summary>
-    private Span CreateLink(Uri uri)
+    private Span CreateLink(Uri uri, Brush linkColor)
     {
         var link = new Span
         {
-            Foreground = Theme.LinkColor,
+            Foreground = linkColor,
             TextDecorations = TextDecorations.Underline,
             ToolTip = $"Ctrl+单击打开 {uri.AbsoluteUri}"
         };
@@ -432,15 +446,15 @@ internal sealed class TableRowGrid : Panel
     }
 
     /// <summary>只在末行承载滚动条，表头及可见行也能通过 Shift 加滚轮滚动。</summary>
-    internal void AddScrollBar(MarkdownTheme theme, ControlTemplate? template)
+    internal void AddScrollBar(Brush track, Brush thumb, ControlTemplate? template)
     {
         _scrollBar = new ScrollBar
         {
             Orientation = Orientation.Horizontal,
             Focusable = false,
             Cursor = Cursors.Arrow,
-            Background = theme.InlineCodeBackground,
-            Foreground = theme.QuoteBorderColor,
+            Background = track,
+            Foreground = thumb,
             Height = 12,
             Margin = new Thickness(6, 0, 6, 3),
             SmallChange = 32
