@@ -78,6 +78,7 @@ internal sealed class MarkdownEditorRendering
         area.MouseLeave += OnTextAreaMouseLeave;
         Model.LineTypesChanged += OnLineTypesChanged;
         Model.Tables.RowsChanged += ScheduleRedraw;
+        Model.Tables.DataRowChanged += _tableRenderer.UpdateRow;
         // 模型已先订阅 Changed，这里读取的是重新配对后的围栏。
         editor.Document.Changed += OnDocumentChanged;
         SyncCaretLine();

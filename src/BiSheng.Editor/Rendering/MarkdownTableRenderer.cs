@@ -24,7 +24,29 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
     : VisualLineElementGenerator
 {
     internal MarkdownTheme Theme { get; set; } = theme;
-    internal int CurrentLine { get; set; } = -1;
+    private int _currentLine = -1;
+    private (MarkdownTables.Row Row, int Index, int Column)? _pendingEdit;
+
+    /// <summary>正在编辑的行直接显示源码，离开该行时才把最终内容计入列宽，避免每个按键推动其他列。</summary>
+    internal int CurrentLine
+    {
+        get => _currentLine;
+        set
+        {
+            if (value == _currentLine)
+            {
+                return;
+            }
+
+            _currentLine = value;
+            if (_pendingEdit is { } edit)
+            {
+                _pendingEdit = null;
+                ApplyRowEdit(edit.Row, edit.Index, edit.Column);
+            }
+        }
+    }
+
     // 表头行随上方文字的增删移动。离开笔记后弱键允许整张表的测量结果一并释放。
     private readonly ConditionalWeakTable<DocumentLine, MarkdownTableLayout> _layouts = new();
     private readonly Border _pinnedHeader = new()
@@ -47,8 +69,35 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
     /// <summary>整篇替换时 AvalonEdit 可能复用首行对象，新笔记应从表格最左侧开始。</summary>
     internal void ResetDocument()
     {
+        _pendingEdit = null;
         _layouts.Clear();
         HideHeader();
+    }
+
+    /// <summary>同一源码行内的修改合并为一次测量；光标跨过多列时统一复核该行。</summary>
+    internal void UpdateRow(MarkdownTables.Row row, int rowIndex, int column)
+    {
+        if (CurrentLine == row.Header.LineNumber + rowIndex)
+        {
+            if (_pendingEdit is { } pending && pending.Column != column)
+            {
+                column = -1;
+            }
+
+            _pendingEdit = (row, rowIndex, column);
+            return;
+        }
+
+        ApplyRowEdit(row, rowIndex, column);
+    }
+
+    /// <summary>未进入过视口的表格由首次绘制按最新内容测量，输入过程中不提前创建布局。</summary>
+    private void ApplyRowEdit(MarkdownTables.Row row, int rowIndex, int column)
+    {
+        if (_layouts.TryGetValue(row.Header, out var layout))
+        {
+            layout.UpdateRow(row, rowIndex, column);
+        }
     }
 
     private void HideHeader()
@@ -165,7 +214,7 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
         return new TableRowElement(line.Length, frame, header);
     }
 
-    /// <summary>各行共用列权重及 Markdown 对齐规则，单元格点击仍定位到原文中的首字符。</summary>
+    /// <summary>各行共用列权重及 Markdown 对齐规则，点击单元格中的文字时定位到对应的 Markdown 源码。</summary>
     private TableRowGrid CreateRow(DocumentLine line, MarkdownTables.Row source, TableRow row,
         MarkdownTableLayout layout, bool last)
     {
@@ -190,7 +239,8 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
                     _ => TextAlignment.Left
                 }
             };
-            if (row[column] is TableCell cell)
+            var cell = row[column] as TableCell;
+            if (cell != null)
             {
                 foreach (var block in cell.OfType<LeafBlock>())
                 {
@@ -211,7 +261,9 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
             {
                 if (!line.IsDeleted && Keyboard.Modifiers == ModifierKeys.None)
                 {
-                    editor.CaretOffset = line.Offset + Math.Clamp(sourceColumn, 0, line.Length);
+                    int offset = GetSourceColumn(text, e.GetPosition(text), cell,
+                        model.GetLineState(line.LineNumber - 1).RawText, sourceColumn);
+                    editor.CaretOffset = line.Offset + Math.Clamp(offset, 0, line.Length);
                     editor.Focus();
                     editor.TextArea.Caret.BringCaretToView();
                     e.Handled = true;
@@ -226,6 +278,57 @@ internal sealed class MarkdownTableRenderer(MarkdownDocumentModel model, TextEdi
         }
 
         return grid;
+    }
+
+    /// <summary>只在点击时沿当前格的可见文字回查源码。WPF 负责换行、对齐和字体宽度，空格子仍使用预留插入点。</summary>
+    internal static int GetSourceColumn(TextBlock text, Point point, TableCell? cell, string raw, int fallback)
+    {
+        if (cell == null || text.GetPositionFromPoint(point, true) is not { } hit)
+        {
+            return fallback;
+        }
+
+        // TextRange 不计入粗体、链接等容器的边界，内嵌的代码标签只占一个占位字符。
+        int remaining = new TextRange(text.ContentStart, hit).Text.Length;
+        foreach (var leaf in cell.Descendants<LeafInline>())
+        {
+            string value = MarkdownTables.GetLeafText(leaf);
+            int length = leaf is CodeInline ? 1 : value.Length;
+            if (length == 0)
+            {
+                continue;
+            }
+
+            if (remaining > length || remaining == length && hit.LogicalDirection == LogicalDirection.Forward)
+            {
+                remaining -= length;
+                continue;
+            }
+
+            // 分批解析和增量解析的绝对位置不同，Column 始终相对于当前源码行。
+            int start = leaf.Column;
+            if (start < 0 || start + leaf.Span.Length > raw.Length)
+            {
+                return fallback;
+            }
+
+            if (leaf is HtmlEntityInline)
+            {
+                return remaining == 0 ? start : start + leaf.Span.Length;
+            }
+
+            if (leaf is CodeInline && hit.Parent is InlineUIContainer { Child: Border { Child: TextBlock code } })
+            {
+                var inner = code.GetPositionFromPoint(text.TranslatePoint(point, code), true);
+                remaining = inner == null ? 0 : new TextRange(code.ContentStart, inner).Text.Length;
+            }
+
+            // 仅在本节点内查找，跳过空白、反斜杠和代码围栏，避免重复文字误定位到前一处。
+            int prefix = raw.AsSpan(start, leaf.Span.Length).IndexOf(value, StringComparison.Ordinal);
+            return prefix < 0 ? fallback : start + prefix + remaining;
+        }
+
+        return fallback;
     }
 
     /// <summary>仅把本地文本与强调样式映射为 WPF 行内元素，不解析 HTML 或加载外部资源。</summary>
@@ -317,6 +420,15 @@ internal sealed class TableRowGrid : Panel
     {
         Layout = layout;
         ClipToBounds = true;
+        WeakEventManager<MarkdownTableLayout, EventArgs>.AddHandler(
+            layout, nameof(MarkdownTableLayout.ColumnsChanged), OnColumnsChanged);
+    }
+
+    /// <summary>列宽变化时复用原有控件。行高变化交给 AvalonEdit 的内嵌控件测量流程处理。</summary>
+    private void OnColumnsChanged(object? sender, EventArgs args)
+    {
+        InvalidateMeasure();
+        (Parent as Border)?.InvalidateMeasure();
     }
 
     /// <summary>只在末行承载滚动条，表头及可见行也能通过 Shift 加滚轮滚动。</summary>

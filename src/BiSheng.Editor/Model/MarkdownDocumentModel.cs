@@ -47,9 +47,8 @@ namespace BiSheng.Editor.Model
         public MarkdownDocumentModel(TextDocument document)
         {
             _document = document;
-            _document.Changed += OnDocumentChanged;
             Tables = new MarkdownTables(this, document);
-            _document.Changed += Tables.Invalidate;
+            _document.Changed += OnDocumentChanged;
             RebuildAll();
         }
 
@@ -90,7 +89,7 @@ namespace BiSheng.Editor.Model
         public void RebuildAll() => RebuildAll(_document);
 
         /// <summary>按文档行顺序读取对应文本源，利用实际分隔符长度推进偏移，避免逐行查找行号和位置。</summary>
-        private void RebuildAll(ITextSource source)
+        private void RebuildAll(ITextSource source, DocumentChangeEventArgs? change = null)
         {
             _lines.Clear();
 
@@ -105,8 +104,17 @@ namespace BiSheng.Editor.Model
                 offset += line.TotalLength;
             }
 
-            // 全量重建时视图本身会整体刷新，无需上报类型变化
             ResolveBlocks(editedFirst: 0, editedLast: lineCount - 1);
+            if (change == null)
+            {
+                Tables.Reset();
+            }
+            else
+            {
+                // 局部编辑回退到重建行状态时，视图仍需收到相邻表格行的刷新通知。
+                Tables.InvalidateStructure(change);
+            }
+
             DocumentModelUpdated?.Invoke();
             HeadingsChanged?.Invoke();
         }
@@ -122,19 +130,22 @@ namespace BiSheng.Editor.Model
                 return;
             }
 
-            if (!TryApplyIncremental(e, out int editedFirst, out int editedLast, out bool singleLine))
+            if (!TryApplyIncremental(e, out int editedFirst, out int editedLast, out var previousLine))
             {
-                RebuildAll();
+                RebuildAll(_document, e);
                 return;
             }
 
-            if (singleLine)
+            if (previousLine != null)
             {
+                // 旧状态用于区分普通正文、被删除的表格行和合并起来的候选行。
+                Tables.UpdateSingleLine(previousLine, _lines[editedFirst], e);
                 DocumentModelUpdated?.Invoke();
                 return;
             }
 
             var (changedFirst, changedLast) = ResolveBlocks(editedFirst, editedLast);
+            Tables.InvalidateStructure(e);
             DocumentModelUpdated?.Invoke();
             HeadingsChanged?.Invoke();
 
@@ -151,9 +162,9 @@ namespace BiSheng.Editor.Model
         /// 推算结果与实际行数对不上时返回 false，由调用方回退全量重建。
         /// </summary>
         private bool TryApplyIncremental(DocumentChangeEventArgs e, out int editedFirst, out int editedLast,
-            out bool singleLine)
+            out LineState? previousLine)
         {
-            singleLine = false;
+            previousLine = null;
             editedFirst = editedLast = -1;
             int oldTotal = _lines.Count;
             int newTotal = _document.LineCount;
@@ -183,7 +194,7 @@ namespace BiSheng.Editor.Model
                 if (!previous.Fence.IsPresent && !current.Fence.IsPresent)
                 {
                     UpdateSingleLine(previous, current);
-                    singleLine = true;
+                    previousLine = previous;
                 }
 
                 return true;

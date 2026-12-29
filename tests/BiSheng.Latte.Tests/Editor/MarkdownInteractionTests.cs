@@ -187,6 +187,45 @@ public sealed class MarkdownInteractionTests
         Assert.Equal(2, GetCells(editor, 4).Length);
     }
 
+    /// <summary>使用实际字形的左半边模拟点击，覆盖重复文字、内嵌控件、实体、转义符以及折行后的源码位置。</summary>
+    [StaFact]
+    public void Table_HitTestUsesRenderedCharacterAndMarkdownSource()
+    {
+        const string raw = "| **甲乙** [甲乙](https://example.org) `代码` 左\\|右 &amp; 后 | 右对齐 |";
+        var editor = CreateEditor("正文\n| 名称 | 状态 |\n| --- | ---: |\n" + raw);
+        ArrangeTable(editor, 270, 360);
+        var model = new BiSheng.Editor.Model.MarkdownDocumentModel(editor.Document);
+        var row = model.Tables.GetRow(3)!.Cells!;
+        var cells = GetCells(editor, 4);
+        var inlines = cells[0].Inlines;
+        var bold = Assert.Single(inlines.OfType<Bold>());
+        Check(0, Assert.IsType<Run>(bold.Inlines.FirstInline), 1, raw.IndexOf('乙'));
+        var link = Assert.Single(inlines.OfType<Span>(), span => span is not Bold);
+        Check(0, Assert.IsType<Run>(link.Inlines.FirstInline), 1, raw.LastIndexOf('乙'));
+        var chip = Assert.IsType<Border>(Assert.Single(inlines.OfType<InlineUIContainer>()).Child);
+        var code = Assert.IsType<TextBlock>(chip.Child);
+        Check(0, Assert.IsType<Run>(code.Inlines.FirstInline), 1, raw.IndexOf('码'), code);
+        var escaped = Assert.Single(inlines.OfType<Run>(), run => run.Text.Contains('右'));
+        Check(0, escaped, escaped.Text.IndexOf('右'), raw.IndexOf('右'));
+        var last = Assert.IsType<Run>(inlines.LastInline);
+        Check(0, last, last.Text.IndexOf('后'), raw.IndexOf('后'));
+        Check(1, Assert.IsType<Run>(cells[1].Inlines.FirstInline), 1, raw.IndexOf('对'));
+
+        void Check(int column, Run run, int index, int expected, TextBlock? inner = null)
+        {
+            var pointer = run.ContentStart.GetPositionAtOffset(index, LogicalDirection.Forward);
+            var rect = pointer.GetCharacterRect(LogicalDirection.Forward);
+            var point = new Point(rect.Left + 1, rect.Top + rect.Height / 2);
+            if (inner != null)
+            {
+                point = inner.TranslatePoint(point, cells[column]);
+            }
+
+            Assert.Equal(expected, MarkdownTableRenderer.GetSourceColumn(cells[column], point,
+                (Markdig.Extensions.Tables.TableCell)row[column], raw, -1));
+        }
+    }
+
     /// <summary>多倍行距下表格仍连续，长说明优先获得空间，缩窄窗口时各行同步换行对齐。</summary>
     [StaFact]
     public void Table_SharesColumnWidthsAndJoinsRowsAcrossThemes()
@@ -252,7 +291,7 @@ public sealed class MarkdownInteractionTests
         editor.CaretOffset = 0;
         Assert.Equal("甲乙丙", GetCells(editor, 4)[0].Text);
 
-        // 继续键入使第一列超过最小权重。退出编辑后，已缓存的表头也必须采用新的列宽。
+        // 继续键入使第一列超过最小宽度。退出编辑后，已缓存的表头也必须采用新的列宽。
         editor.CaretOffset = editor.Document.GetLineByNumber(4).Offset + 5;
         editor.Document.Insert(editor.CaretOffset, "丁");
         editor.CaretOffset = 0;
@@ -262,6 +301,37 @@ public sealed class MarkdownInteractionTests
         ArrangeTable(editor, 500, 320);
         var headerGrid = GetGrid(editor, 2);
         Assert.True(headerGrid.Layout.Widths[0] > headerGrid.Layout.Widths[1]);
+    }
+
+    /// <summary>普通字符和标点复用未编辑的预览。删除最宽值后从同列缓存恢复次宽值，撤销时再次扩展。</summary>
+    [StaFact]
+    public void Table_IncrementalWidthsGrowShrinkAndUndo()
+    {
+        const string widest = "用于验证列宽收缩的最长说明";
+        var editor = CreateEditor($"正文\n名称 | 值\n--- | ---\n短 | 1\n{widest} | 2\n次长的说明文字 | 3");
+        ArrangeTable(editor, 620, 360);
+        var header = GetGrid(editor, 2);
+        var layout = header.Layout;
+        var widths = layout.Widths;
+        double initial = widths[0];
+        var other = GetGrid(editor, 6);
+        editor.Document.Insert(editor.Document.GetLineByNumber(4).Offset + 1, "，");
+        ArrangeTable(editor, 620, 360);
+        Assert.Same(header, GetGrid(editor, 2));
+        Assert.Same(other, GetGrid(editor, 6));
+        Assert.Equal("短，", ReadCell(GetCells(editor, 4)[0]));
+        Assert.Equal(initial, widths[0]);
+
+        editor.Document.Replace(editor.Document.GetLineByNumber(5).Offset, widest.Length, "小");
+        ArrangeTable(editor, 620, 360);
+        Assert.Same(widths, GetGrid(editor, 2).Layout.Widths);
+        Assert.True(widths[0] < initial);
+        Assert.True(widths[0] > widths[1]);
+        Assert.Equal(widths[0], GetGrid(editor, 6).Children[0].RenderSize.Width, 2);
+        editor.Undo();
+        ArrangeTable(editor, 620, 360);
+        Assert.Equal(initial, GetGrid(editor, 2).Layout.Widths[0], 2);
+        Assert.Equal(widest, ReadCell(GetCells(editor, 5)[0]));
     }
 
     /// <summary>窄窗口优先保留完整数据，拖动只影响当前表；窗口变宽后恢复原点。</summary>
