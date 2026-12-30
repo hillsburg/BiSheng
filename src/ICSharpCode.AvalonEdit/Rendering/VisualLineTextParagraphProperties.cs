@@ -27,6 +27,7 @@ namespace ICSharpCode.AvalonEdit.Rendering
 		internal TextWrapping textWrapping;
 		internal double tabSize;
 		internal double indent;
+        internal double paragraphIndent;
 		internal bool firstLineInParagraph;
 		internal FlowDirection flowDirection;
 		public override double DefaultIncrementalTab {
@@ -41,5 +42,7 @@ namespace ICSharpCode.AvalonEdit.Rendering
 		public override TextWrapping TextWrapping { get { return textWrapping; } }
 		public override TextMarkerProperties TextMarkerProperties { get { return null; } }
 		public override double Indent { get { return indent; } }
+        /// <summary>整段左侧留白，与首行或折行的文字缩进分开计算。</summary>
+        public override double ParagraphIndent => paragraphIndent;
 	}
 }

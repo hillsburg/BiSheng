@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -43,7 +43,7 @@ internal sealed class MarkdownEditorRendering
         _imageRenderer.SetTextEditor(editor);
         _taskListRenderer = new TaskListRenderer(Model, editor, theme, taskTemplate);
         _headingMargin = new HeadingMargin(Model) { LabelBrush = theme.HeadingColor };
-        _syntaxCollapser = new SyntaxCollapser(Model) { QuoteBorderColor = theme.QuoteBorderColor };
+        _syntaxCollapser = new SyntaxCollapser(Model) { Theme = theme };
         _tableRenderer = new MarkdownTableRenderer(Model, editor, theme);
 
         var area = editor.TextArea;
@@ -53,6 +53,7 @@ internal sealed class MarkdownEditorRendering
         // 链接整体优先于 AvalonEdit 对裸网址的匹配，避免标签和地址指向不同目标。
         view.ElementGenerators.Insert(0, new MarkdownLinkRenderer(Model));
         view.ElementGenerators.Insert(0, _tableRenderer);
+        _tableRenderer.AttachHeader(view);
         view.ElementGenerators.Add(_imageRenderer);
         view.ElementGenerators.Add(_syntaxCollapser);
         view.ElementGenerators.Add(_taskListRenderer);
@@ -77,6 +78,7 @@ internal sealed class MarkdownEditorRendering
         area.MouseLeave += OnTextAreaMouseLeave;
         Model.LineTypesChanged += OnLineTypesChanged;
         Model.Tables.RowsChanged += ScheduleRedraw;
+        Model.Tables.DataRowChanged += _tableRenderer.UpdateRow;
         // 模型已先订阅 Changed，这里读取的是重新配对后的围栏。
         editor.Document.Changed += OnDocumentChanged;
         SyncCaretLine();
@@ -90,7 +92,7 @@ internal sealed class MarkdownEditorRendering
         _imageRenderer.Theme = theme;
         _taskListRenderer.Theme = theme;
         _headingMargin.LabelBrush = theme.HeadingColor;
-        _syntaxCollapser.QuoteBorderColor = theme.QuoteBorderColor;
+        _syntaxCollapser.Theme = theme;
         _tableRenderer.Theme = theme;
     }
 
@@ -241,6 +243,11 @@ internal sealed class MarkdownEditorRendering
     private void OnDocumentChanged(object? sender, DocumentChangeEventArgs e)
     {
         var document = _editor.Document;
+        if (e.Offset == 0 && e.InsertionLength == document.TextLength)
+        {
+            _tableRenderer.ResetDocument();
+        }
+
         int last = document.GetLineByOffset(e.Offset + e.InsertionLength).LineNumber - 1;
         var state = Model.GetLineState(last);
         if (state.Type == LineType.CodeBlockContent)

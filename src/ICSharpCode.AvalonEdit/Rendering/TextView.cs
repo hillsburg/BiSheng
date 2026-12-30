@@ -1095,46 +1095,50 @@ namespace ICSharpCode.AvalonEdit.Rendering
 
 			visualLine.RunTransformers(textSource, lineTransformersArray);
 
-			// now construct textLines:
-			int textOffset = 0;
-			TextLineBreak lastLineBreak = null;
-			var textLines = new List<TextLine>();
-			paragraphProperties.indent = 0;
-			paragraphProperties.firstLineInParagraph = true;
-			while (textOffset <= visualLine.VisualLengthWithEndOfLineMarker) {
-				TextLine textLine = formatter.FormatLine(
-					textSource,
-					textOffset,
-					availableSize.Width,
-					paragraphProperties,
-					lastLineBreak
-				);
-				textLines.Add(textLine);
-				textOffset += textLine.Length;
+            // 整段留白让制表位、命中测试与光标共用同一原点。窄窗口至少保留一半宽度给文字。
+            double padding = visualLine.HorizontalPadding > 0
+                ? Math.Min(visualLine.HorizontalPadding, availableSize.Width / 4)
+                : 0;
+            paragraphProperties.paragraphIndent = padding;
+            paragraphProperties.indent = 0;
+            paragraphProperties.firstLineInParagraph = true;
 
-				// exit loop so that we don't do the indentation calculation if there's only a single line
-				if (textOffset >= visualLine.VisualLengthWithEndOfLineMarker)
-					break;
+            int textOffset = 0;
+            TextLineBreak lastLineBreak = null;
+            var textLines = new List<TextLine>();
+            while (textOffset <= visualLine.VisualLengthWithEndOfLineMarker)
+            {
+                TextLine textLine = formatter.FormatLine(
+                    textSource, textOffset, availableSize.Width - padding, paragraphProperties, lastLineBreak);
+                textLines.Add(textLine);
+                textOffset += textLine.Length;
+                if (textOffset >= visualLine.VisualLengthWithEndOfLineMarker)
+                {
+                    break;
+                }
 
-				if (paragraphProperties.firstLineInParagraph) {
-					paragraphProperties.firstLineInParagraph = false;
-
-					TextEditorOptions options = this.Options;
-					double indentation = 0;
-					if (options.InheritWordWrapIndentation) {
-						// determine indentation for next line:
-						int indentVisualColumn = GetIndentationVisualColumn(visualLine);
-						if (indentVisualColumn > 0 && indentVisualColumn < textOffset) {
-							indentation = textLine.GetDistanceFromCharacterHit(new CharacterHit(indentVisualColumn, 0));
-						}
-					}
-					indentation += options.WordWrapIndentation;
-					// apply the calculated indentation unless it's more than half of the text editor size:
-					if (indentation > 0 && indentation * 2 < availableSize.Width)
-						paragraphProperties.indent = indentation;
-				}
-				lastLineBreak = textLine.GetTextLineBreak();
-			}
+                if (paragraphProperties.firstLineInParagraph)
+                {
+                    paragraphProperties.firstLineInParagraph = false;
+                    TextEditorOptions options = this.Options;
+                    double indentation = 0;
+                    if (options.InheritWordWrapIndentation)
+                    {
+                        int indentVisualColumn = GetIndentationVisualColumn(visualLine);
+                        if (indentVisualColumn > 0 && indentVisualColumn < textOffset)
+                        {
+                            // 首行字符位置包含段落留白，继承缩进时只取前导空白的宽度。
+                            indentation = textLine.GetDistanceFromCharacterHit(new CharacterHit(indentVisualColumn, 0)) - padding;
+                        }
+                    }
+                    indentation += options.WordWrapIndentation;
+                    if (indentation > 0 && indentation * 2 < availableSize.Width - 2 * padding)
+                    {
+                        paragraphProperties.indent = indentation;
+                    }
+                }
+                lastLineBreak = textLine.GetTextLineBreak();
+            }
 			visualLine.SetTextLines(textLines);
 			heightTree.SetHeight(visualLine.FirstDocumentLine, visualLine.Height);
 			return visualLine;
@@ -1204,7 +1208,7 @@ namespace ICSharpCode.AvalonEdit.Rendering
 							}
 							offset += span.Length;
 						}
-						pos.Y += textLine.Height + DefaultLineHeight * (LineSpacing - 1.0);
+                        pos.Y += textLine.Height + visualLine.LineGap;
 					}
 				}
 			}

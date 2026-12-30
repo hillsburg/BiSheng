@@ -66,6 +66,13 @@ namespace BiSheng.Editor.Rendering
             int lineIndex = line.LineNumber - 1; // 0-based
 
             var state = _documentModel.GetLineState(lineIndex);
+            // 空代码行也要对齐插入点。预览顶栏自行占满视口，编辑围栏时则与代码正文对齐。
+            if (state.Type == LineType.CodeBlockContent
+                || state.Type == LineType.CodeBlock && lineIndex == _currentLineNumber)
+            {
+                CurrentContext.VisualLine.HorizontalPadding = 14;
+            }
+
             var text = state.RawText;
             if (text.Length == 0 || CurrentContext.VisualLine.Elements.FirstOrDefault() is TableRowElement)
             {

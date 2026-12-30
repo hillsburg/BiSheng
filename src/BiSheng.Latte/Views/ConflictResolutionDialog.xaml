@@ -99,13 +99,23 @@
                     <Button
                         x:Name="PrevButton"
                         Click="OnPrev"
-                        Content="← 上一个"
-                        Style="{StaticResource DialogButtonNeutral}" />
+                        Style="{StaticResource DialogButtonNeutral}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" FontSize="16" Text="{StaticResource Icon.Previous}"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" Text="上一个" />
+                        </StackPanel>
+                    </Button>
                     <Button
                         x:Name="NextButton"
                         Click="OnNext"
-                        Content="下一个 →"
-                        Style="{StaticResource DialogButtonNeutral}" />
+                        Style="{StaticResource DialogButtonNeutral}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Margin="0,0,4,0" VerticalAlignment="Center" Text="下一个" />
+                            <TextBlock Style="{StaticResource LineIcon}" FontSize="16" Text="{StaticResource Icon.Next}"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <StackPanel Margin="-8,0,0,0" HorizontalAlignment="Right" Orientation="Horizontal">

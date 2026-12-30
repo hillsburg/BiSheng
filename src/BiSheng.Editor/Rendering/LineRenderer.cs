@@ -64,8 +64,10 @@ namespace BiSheng.Editor.Rendering
                 _markerStyle = style;
             }
 
-            foreach (var visualLine in textView.VisualLines)
+            var lines = textView.VisualLines;
+            for (int index = 0; index < lines.Count; index++)
             {
+                var visualLine = lines[index];
                 if (visualLine.IsDisposed)
                 {
                     continue;
@@ -80,6 +82,12 @@ namespace BiSheng.Editor.Rendering
                     continue;
                 }
 
+                if (state.Type is LineType.CodeBlock or LineType.CodeBlockContent)
+                {
+                    index = DrawCodeBlockBackground(drawingContext, textView, index, state);
+                    continue;
+                }
+
                 var lineTop = visualLine.GetTextLineVisualYPosition(
                     visualLine.TextLines[0], VisualYPosition.TextTop);
                 var lineBottom = visualLine.GetTextLineVisualYPosition(
@@ -91,10 +99,6 @@ namespace BiSheng.Editor.Rendering
                 bool showSource = lineIndex == _currentLineNumber;
                 switch (state.Type)
                 {
-                    case LineType.CodeBlock:
-                    case LineType.CodeBlockContent:
-                        DrawCodeBlockBackground(drawingContext, rect, state);
-                        break;
                     case LineType.BlockQuote:
                         // 引用竖线由前缀占位元素绘制，背景不遮挡标记和源码。
                         drawingContext.DrawRectangle(_theme.QuoteBackground, null, rect);
@@ -110,23 +114,47 @@ namespace BiSheng.Editor.Rendering
             }
         }
 
-        private void DrawCodeBlockBackground(DrawingContext dc, Rect rect, LineState state)
+        /// <summary>合并同一围栏的可见行，连同行间距和折行一次绘制，返回已处理的最后一个视图索引。</summary>
+        private int DrawCodeBlockBackground(DrawingContext dc, TextView view, int index, LineState state)
         {
-            var brush = _theme.CodeBlockBackground;
-            dc.DrawRectangle(brush, null, rect);
-
-            if (state.Type == LineType.CodeBlock)
+            const double radius = 8;
+            var lines = view.VisualLines;
+            var first = lines[index];
+            var opening = state.BlockStartLine < 0 ? state : _documentModel.GetLineState(state.BlockStartLine);
+            int lastNumber = opening.BlockEndLine < 0 ? view.Document.LineCount : opening.BlockEndLine + 1;
+            while (index + 1 < lines.Count && !lines[index + 1].IsDisposed
+                && lines[index + 1].FirstDocumentLine.LineNumber <= lastNumber)
             {
-                var pen = new Pen(_theme.CodeBlockBorder, 1);
-                if (state.BlockStartLine < 0)
-                {
-                    dc.DrawLine(pen, rect.TopLeft, rect.TopRight);
-                }
-                else
-                {
-                    dc.DrawLine(pen, rect.BottomLeft, rect.BottomRight);
-                }
+                index++;
             }
+
+            // 围栏在视口外时将圆角移出可见区，滚动到长代码块中间时只看见连续的左右边线。
+            var last = lines[index];
+            double top = first.VisualTop - view.ScrollOffset.Y;
+            double bottom = last.VisualTop + last.Height - view.ScrollOffset.Y;
+            if (state.BlockStartLine >= 0)
+            {
+                top -= radius + 1;
+            }
+
+            if (last.LastDocumentLine.LineNumber < lastNumber)
+            {
+                bottom += radius + 1;
+            }
+            else if (opening.BlockEndLine >= 0 && opening.BlockEndLine != _currentLineNumber)
+            {
+                // 预览时隐藏的结束围栏提供底部留白，匀出一部分给相邻段落。
+                bottom -= last.Height * 0.4;
+            }
+
+            if (view.ActualWidth > 1 && bottom - top > 1)
+            {
+                var bounds = new Rect(0.5, top + 0.5, view.ActualWidth - 1, bottom - top - 1);
+                dc.DrawRoundedRectangle(_theme.CodeBlockBackground, new Pen(_theme.CodeBlockBorder, 1),
+                    bounds, radius, radius);
+            }
+
+            return index;
         }
 
         private void DrawHorizontalRule(DrawingContext dc, Rect rect)

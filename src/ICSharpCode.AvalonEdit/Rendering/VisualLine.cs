@@ -115,6 +115,15 @@ namespace ICSharpCode.AvalonEdit.Rendering
 		/// </summary>
 		public double Height { get; private set; }
 
+        /// <summary>行转换器在排版前设置的左右留白（设备无关像素），同样适用于自动折行。</summary>
+        public double HorizontalPadding { get; set; }
+
+        /// <summary>整行控件自行提供上下留白时，允许相邻行无缝拼接。</summary>
+        public bool SuppressLineSpacing { get; set; }
+
+        /// <summary>高度计算、光标定位和内嵌控件排版必须共用同一个行间距。</summary>
+        internal double LineGap => SuppressLineSpacing ? 0 : textView.DefaultLineHeight * (textView.LineSpacing - 1.0);
+
 		/// <summary>
 		/// Gets the Y position of the line. This is measured in device-independent pixels relative to the start of the document.
 		/// </summary>
@@ -279,11 +288,12 @@ namespace ICSharpCode.AvalonEdit.Rendering
 		internal void SetTextLines(List<TextLine> textLines)
 		{
 			this.textLines = textLines.AsReadOnly();
-			// 固定间隙法：gap 大小由 defaultLineHeight 决定，与 TextLine 内容高度无关
-			double gap = textView.DefaultLineHeight * (textView.LineSpacing - 1.0);
-			Height = 0;
-			foreach (TextLine line in textLines)
-				Height += line.Height + gap;
+            double gap = LineGap;
+            Height = 0;
+            foreach (TextLine line in textLines)
+            {
+                Height += line.Height + gap;
+            }
 		}
 
 		/// <summary>
@@ -354,7 +364,7 @@ namespace ICSharpCode.AvalonEdit.Rendering
 			if (textLine == null)
 				throw new ArgumentNullException("textLine");
 			// 固定间隙法：每行槽位 = textLine.Height + gap
-			double gap = textView.DefaultLineHeight * (textView.LineSpacing - 1.0);
+            double gap = LineGap;
 			double pos = VisualTop;
 			foreach (TextLine tl in TextLines) {
 				double slotHeight = tl.Height + gap;
@@ -408,7 +418,7 @@ namespace ICSharpCode.AvalonEdit.Rendering
 		{
 			const double epsilon = 0.0001;
 			// 固定间隙法：每行槽位 = textLine.Height + gap
-			double gap = textView.DefaultLineHeight * (textView.LineSpacing - 1.0);
+            double gap = LineGap;
 			double pos = this.VisualTop;
 			foreach (TextLine tl in TextLines) {
 				pos += tl.Height + gap;
@@ -739,9 +749,10 @@ namespace ICSharpCode.AvalonEdit.Rendering
 		internal VisualLineDrawingVisual Render()
 		{
 			Debug.Assert(phase == LifetimePhase.Live);
-			if (visual == null)
-				visual = new VisualLineDrawingVisual(this, textView.FlowDirection,
-					textView.DefaultLineHeight * (textView.LineSpacing - 1.0));
+            if (visual == null)
+            {
+                visual = new VisualLineDrawingVisual(this, textView.FlowDirection, LineGap);
+            }
 			return visual;
 		}
 	}

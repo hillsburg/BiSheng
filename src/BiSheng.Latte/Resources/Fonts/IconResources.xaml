@@ -1,33 +1,140 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                    xmlns:conv="clr-namespace:BiSheng.Latte.Converters">
 
-    <!-- iconfont 工具栏图标（与 iconfont.ttf PUA 码点一致） -->
-    <!-- 用法：Content="{StaticResource Icon.Search}" FontFamily="{StaticResource IconFont}" -->
-    <sys:String x:Key="Icon.About">&#xe604;</sys:String>
-    <sys:String x:Key="Icon.Offline">&#xe60e;</sys:String>
-    <sys:String x:Key="Icon.Account">&#xe610;</sys:String>
-    <sys:String x:Key="Icon.Link">&#xe61c;</sys:String>
-    <!-- 手动同步 -->
-    <sys:String x:Key="Icon.Sync2">&#xe638;</sys:String>
-    <!-- 本地备份 -->
-    <sys:String x:Key="Icon.Backup">&#xe647;</sys:String>
-    <!-- 外观设置 -->
-    <sys:String x:Key="Icon.Style">&#xe64b;</sys:String>
-    <!-- 笔记大纲 -->
-    <sys:String x:Key="Icon.Outline">&#xe656;</sys:String>
-    <!-- 同步与安全 -->
-    <sys:String x:Key="Icon.SyncSettings">&#xe669;</sys:String>
-    <!-- 导出全数据 -->
-    <sys:String x:Key="Icon.Export">&#xe67c;</sys:String>
-    <!-- 全文搜索 -->
-    <sys:String x:Key="Icon.Search">&#xe6bc;</sys:String>
-    <sys:String x:Key="Icon.Login">&#xe6bd;</sys:String>
-    <!-- 回收站 -->
-    <sys:String x:Key="Icon.Trash">&#xe7e4;</sys:String>
-    <!-- 历史版本 -->
-    <sys:String x:Key="Icon.History">&#xe9fd;</sys:String>
-    <!-- 折叠导航面板 -->
-    <sys:String x:Key="Icon.Collapse">&#xeb6d;</sys:String>
+    <!-- Bisheng-Latte（iconfont 项目 5264364）。更新 TTF 时按同包 iconfont.json 核对码位。 -->
+    <FontFamily x:Key="IconFont">pack://application:,,,/BiSheng.Latte;component/Resources/Fonts/#font_family</FontFamily>
+    <conv:IconGlyphConverter x:Key="IconGlyph" />
 
+    <!-- 工具栏 -->
+    <sys:String x:Key="Icon.Collapse">&#xE607;</sys:String>
+    <sys:String x:Key="Icon.Outline">&#xE637;</sys:String>
+    <sys:String x:Key="Icon.History">&#xE636;</sys:String>
+    <sys:String x:Key="Icon.Search">&#xE62B;</sys:String>
+    <sys:String x:Key="Icon.Style">&#xE621;</sys:String>
+    <sys:String x:Key="Icon.Trash">&#xE62F;</sys:String>
+    <sys:String x:Key="Icon.Backup">&#xE60A;</sys:String>
+    <sys:String x:Key="Icon.Export">&#xE629;</sys:String>
+    <sys:String x:Key="Icon.SyncSettings">&#xE631;</sys:String>
+    <sys:String x:Key="Icon.Sync2">&#xE61E;</sys:String>
+    <sys:String x:Key="Icon.About">&#xE620;</sys:String>
+
+    <!-- 窗口与品牌 -->
+    <sys:String x:Key="Icon.WindowMinimize">&#xE625;</sys:String>
+    <sys:String x:Key="Icon.WindowMaximize">&#xE612;</sys:String>
+    <sys:String x:Key="Icon.WindowRestore">&#xE633;</sys:String>
+    <sys:String x:Key="Icon.WindowClose">&#xE618;</sys:String>
+    <sys:String x:Key="Icon.LatteWindow">&#xE619;</sys:String>
+    <sys:String x:Key="Icon.LatteTray">&#xE61F;</sys:String>
+
+    <!-- 导航与菜单 -->
+    <sys:String x:Key="Icon.Folder">&#xE61D;</sys:String>
+    <sys:String x:Key="Icon.Note">&#xE634;</sys:String>
+    <sys:String x:Key="Icon.Pin">&#xE622;</sys:String>
+    <sys:String x:Key="Icon.Favorite">&#xE61C;</sys:String>
+    <sys:String x:Key="Icon.Locate">&#xE624;</sys:String>
+    <sys:String x:Key="Icon.ChevronRight">&#xE60B;</sys:String>
+    <sys:String x:Key="Icon.ChevronDown">&#xE606;</sys:String>
+    <sys:String x:Key="Icon.ComboBoxDown">&#xE60C;</sys:String>
+
+    <!-- 连接状态，名称与 ConnectionDisplayState 对应 -->
+    <sys:String x:Key="Icon.Conflict">&#xE628;</sys:String>
+    <sys:String x:Key="Icon.NotConfigured">&#xE60F;</sys:String>
+    <sys:String x:Key="Icon.Offline">&#xE61A;</sys:String>
+    <sys:String x:Key="Icon.SyncDisabled">&#xE62D;</sys:String>
+    <sys:String x:Key="Icon.PendingVerify">&#xE617;</sys:String>
+    <sys:String x:Key="Icon.CannotConnect">&#xE609;</sys:String>
+    <sys:String x:Key="Icon.Syncing">&#xE627;</sys:String>
+    <sys:String x:Key="Icon.SyncError">&#xE626;</sys:String>
+    <sys:String x:Key="Icon.PendingPush">&#xE62E;</sys:String>
+    <sys:String x:Key="Icon.Synced">&#xE616;</sys:String>
+
+    <!-- 弹窗与冲突处理 -->
+    <sys:String x:Key="Icon.DialogError">&#xE61B;</sys:String>
+    <sys:String x:Key="Icon.DialogWarning">&#xE62A;</sys:String>
+    <sys:String x:Key="Icon.DialogQuestion">&#xE608;</sys:String>
+    <sys:String x:Key="Icon.DialogInformation">&#xE615;</sys:String>
+    <sys:String x:Key="Icon.DialogDefault">&#xE611;</sys:String>
+    <sys:String x:Key="Icon.Previous">&#xE632;</sys:String>
+    <sys:String x:Key="Icon.Next">&#xE638;</sys:String>
+
+    <!-- 编辑器 -->
+    <sys:String x:Key="Icon.FindClose">&#xE630;</sys:String>
+    <sys:String x:Key="Icon.ZoomIn">&#xE635;</sys:String>
+    <sys:String x:Key="Icon.ZoomOut">&#xE62C;</sys:String>
+    <sys:String x:Key="Icon.CodeCopy">&#xE60E;</sys:String>
+    <sys:String x:Key="Icon.TaskCheck">&#xE613;</sys:String>
+    <sys:String x:Key="Icon.TaskChecked">&#xE610;</sys:String>
+    <sys:String x:Key="Icon.TaskUnchecked">&#xE623;</sys:String>
+    <sys:String x:Key="Icon.FoldCollapsed">&#xE614;</sys:String>
+    <sys:String x:Key="Icon.FoldExpanded">&#xE60D;</sys:String>
+
+    <!-- 折叠边栏只依赖共享轮廓，字体解析和码位由 Latte 负责。 -->
+    <conv:IconOutlineExtension x:Key="FoldingMargin.ExpandedIcon"
+                               FontFamily="{StaticResource IconFont}" Glyph="{StaticResource Icon.FoldExpanded}" />
+    <conv:IconOutlineExtension x:Key="FoldingMargin.CollapsedIcon"
+                               FontFamily="{StaticResource IconFont}" Glyph="{StaticResource Icon.FoldCollapsed}" />
+
+    <!-- 字体自带留白，固定对齐方式，避免切换字形时改变行高。 -->
+    <Style x:Key="LineIcon" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontStyle" Value="Normal" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style x:Key="NavMarkerIcon" TargetType="TextBlock" BasedOn="{StaticResource LineIcon}">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+    </Style>
+    <Style x:Key="ChevronIcon" TargetType="TextBlock" BasedOn="{StaticResource LineIcon}">
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+
+    <!-- 仅 Latte 提供这些模板，编辑器独立运行时沿用控件原有内容。 -->
+    <DataTemplate x:Key="Editor.FindCloseTemplate">
+        <TextBlock Style="{StaticResource LineIcon}" Text="{StaticResource Icon.FindClose}" FontSize="15"
+                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+    </DataTemplate>
+    <DataTemplate x:Key="Editor.ZoomOutTemplate">
+        <TextBlock Style="{StaticResource LineIcon}" Text="{StaticResource Icon.ZoomOut}" FontSize="15"
+                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+    </DataTemplate>
+    <DataTemplate x:Key="Editor.ZoomInTemplate">
+        <TextBlock Style="{StaticResource LineIcon}" Text="{StaticResource Icon.ZoomIn}" FontSize="15"
+                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+    </DataTemplate>
+    <DataTemplate x:Key="Editor.CodeCopyTemplate">
+        <TextBlock Style="{StaticResource LineIcon}" Text="{StaticResource Icon.CodeCopy}" FontSize="16"
+                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+    </DataTemplate>
+
+    <!-- 使用当前主题的前景和边框，勾选字形内部镂空，深浅主题均可辨认。 -->
+    <ControlTemplate x:Key="Editor.TaskCheckBoxTemplate" TargetType="CheckBox">
+        <Grid x:Name="HitArea" Background="Transparent">
+            <Viewbox IsHitTestVisible="False">
+                <TextBlock x:Name="Box" Style="{StaticResource LineIcon}" FontSize="16"
+                           Foreground="{TemplateBinding BorderBrush}" Text="{StaticResource Icon.TaskUnchecked}" />
+            </Viewbox>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Box" Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+                <Setter TargetName="Box" Property="Text" Value="{StaticResource Icon.TaskChecked}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="HitArea" Property="Opacity" Value="0.75" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="HitArea" Property="Opacity" Value="0.5" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
 </ResourceDictionary>

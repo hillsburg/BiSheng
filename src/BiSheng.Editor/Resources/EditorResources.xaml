@@ -3,4 +3,35 @@
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="TaskListTemplates.xaml" />
     </ResourceDictionary.MergedDictionaries>
+
+    <!-- 宽表使用独立的细滚动条，保留空白轨道的翻页点击区域。 -->
+    <ControlTemplate xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Key="TableScrollBarTemplate" TargetType="ScrollBar">
+        <Grid Background="Transparent">
+            <Border Height="6" Background="{TemplateBinding Background}" CornerRadius="3" />
+            <Track x:Name="PART_Track" Orientation="Horizontal">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Command="ScrollBar.PageLeftCommand" Focusable="False" Opacity="0" />
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Cursor="Hand" Background="{TemplateBinding Foreground}">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Grid Background="Transparent">
+                                    <Border x:Name="Handle" Height="6" Background="{TemplateBinding Background}" CornerRadius="3" />
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Handle" Property="Height" Value="9" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Command="ScrollBar.PageRightCommand" Focusable="False" Opacity="0" />
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Grid>
+    </ControlTemplate>
 </ResourceDictionary>

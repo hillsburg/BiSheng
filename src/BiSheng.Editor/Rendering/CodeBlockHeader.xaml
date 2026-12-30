@@ -1,0 +1,69 @@
+﻿<Grid
+    x:Class="BiSheng.Editor.Rendering.CodeBlockHeader"
+    x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    ClipToBounds="True"
+    SnapsToDevicePixels="True">
+    <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+
+    <!-- 只有复制按钮接收点击，其余区域交给编辑器定位围栏源码。 -->
+    <TextBlock
+        x:Name="LanguageLabel"
+        Margin="14,0,6,0"
+        VerticalAlignment="Center"
+        FontWeight="SemiBold"
+        IsHitTestVisible="False"
+        TextTrimming="CharacterEllipsis"
+        TextWrapping="NoWrap" />
+    <Button
+        x:Name="CopyButton"
+        Grid.Column="1"
+        Margin="0,6,8,6"
+        Padding="6,3"
+        Background="Transparent"
+        Content="复制代码"
+        Cursor="Hand"
+        Focusable="False"
+        ToolTip="复制代码块内容，不含围栏">
+        <Button.Template>
+            <ControlTemplate TargetType="Button">
+                <Border
+                    x:Name="Surface"
+                    Padding="{TemplateBinding Padding}"
+                    Background="{TemplateBinding Background}"
+                    CornerRadius="4">
+                    <StackPanel Orientation="Horizontal">
+                        <!-- 宿主可提供复制图标模板，单独使用编辑器时显示内置路径。 -->
+                        <ContentPresenter Margin="0,0,5,0" VerticalAlignment="Center"
+                                          ContentTemplate="{DynamicResource Editor.CodeCopyTemplate}">
+                            <ContentPresenter.Content>
+                                <Path Data="M 4,4 H 12 V 13 H 4 Z M 1,10 V 1 H 9"
+                                      Stroke="{TemplateBinding Foreground}" StrokeLineJoin="Round" StrokeThickness="1.2" />
+                            </ContentPresenter.Content>
+                        </ContentPresenter>
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Surface" Property="Background" Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
+                    </Trigger>
+                    <Trigger Property="IsPressed" Value="True">
+                        <Setter TargetName="Surface" Property="Opacity" Value="0.7" />
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Button.Template>
+    </Button>
+    <Border
+        x:Name="Separator"
+        Grid.ColumnSpan="2"
+        Height="1"
+        Margin="1,0"
+        VerticalAlignment="Bottom"
+        IsHitTestVisible="False" />
+</Grid>

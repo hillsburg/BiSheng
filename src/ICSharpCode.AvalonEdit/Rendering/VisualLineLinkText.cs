@@ -99,28 +99,37 @@ namespace ICSharpCode.AvalonEdit.Rendering
 		}
 
 		/// <inheritdoc/>
-		[System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes",
-														 Justification = "I've seen Process.Start throw undocumented exceptions when the mail client / web browser is installed incorrectly")]
-		protected internal override void OnMouseDown(MouseButtonEventArgs e)
-		{
-			if (e.ChangedButton == MouseButton.Left && !e.Handled && LinkIsClickable()) {
-				RequestNavigateEventArgs args = new RequestNavigateEventArgs(this.NavigateUri, this.TargetName);
-				args.RoutedEvent = Hyperlink.RequestNavigateEvent;
-				FrameworkElement element = e.Source as FrameworkElement;
-				if (element != null) {
-					// allow user code to handle the navigation request
-					element.RaiseEvent(args);
-				}
-				if (!args.Handled) {
-					try {
-						Process.Start(new ProcessStartInfo { FileName = this.NavigateUri.ToString(), UseShellExecute = true });
-					} catch {
-						// ignore all kinds of errors during web browser start
-					}
-				}
-				e.Handled = true;
-			}
-		}
+        protected internal override void OnMouseDown(MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton == MouseButton.Left && !e.Handled && LinkIsClickable())
+            {
+                Navigate(e.Source as FrameworkElement, NavigateUri, TargetName);
+                e.Handled = true;
+            }
+        }
+
+        /// <summary>内嵌控件与正文链接共用导航事件。调用方须先校验地址及用户的打开手势。</summary>
+        public static void Navigate(FrameworkElement source, Uri uri, string targetName)
+        {
+            var args = new RequestNavigateEventArgs(uri, targetName)
+            {
+                RoutedEvent = Hyperlink.RequestNavigateEvent
+            };
+            source?.RaiseEvent(args);
+            if (args.Handled)
+            {
+                return;
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = uri.ToString(), UseShellExecute = true });
+            }
+            catch
+            {
+                // 系统缺少关联程序或启动失败时允许继续编辑。
+            }
+        }
 
 		/// <inheritdoc/>
 		protected override VisualLineText CreateInstance(int length)

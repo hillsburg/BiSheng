@@ -1,4 +1,4 @@
-namespace BiSheng.Latte.Models;
+﻿namespace BiSheng.Latte.Models;
 
 /// <summary>
 /// 主题画刷资源键（与 App.xaml / ThemeDefinition.ApplyToResources 一致）
@@ -42,9 +42,6 @@ public static class ThemeBrushKeys
     /// <summary>选中背景</summary>
     public const string Selected = "Brush.Selected";
 
-    /// <summary>选中边框</summary>
-    public const string SelectedBorder = "Brush.SelectedBorder";
-
     /// <summary>工具栏背景</summary>
     public const string ToolbarBg = "Brush.ToolbarBg";
 
@@ -77,4 +74,31 @@ public static class ThemeBrushKeys
 
     /// <summary>Tooltip 文字</summary>
     public const string TooltipText = "Brush.TooltipText";
+
+    /// <summary>笔记大纲背景</summary>
+    public const string OutlineBg = "Brush.OutlineBg";
+
+    /// <summary>主操作按钮前景</summary>
+    public const string OnAccent = "Brush.OnAccent";
+
+    /// <summary>深强调按钮前景</summary>
+    public const string OnAccentHover = "Brush.OnAccentHover";
+
+    /// <summary>危险操作按钮前景</summary>
+    public const string OnDanger = "Brush.OnDanger";
+
+    /// <summary>成功操作按钮前景</summary>
+    public const string OnSuccess = "Brush.OnSuccess";
+
+    /// <summary>弱化操作按钮前景</summary>
+    public const string OnTextSecondary = "Brush.OnTextSecondary";
+
+    /// <summary>工具栏连接入口的成功色</summary>
+    public const string ToolbarSuccess = "Brush.ToolbarSuccess";
+
+    /// <summary>工具栏连接入口的异常色</summary>
+    public const string ToolbarDanger = "Brush.ToolbarDanger";
+
+    /// <summary>工具栏连接入口的同步色</summary>
+    public const string ToolbarAccent = "Brush.ToolbarAccent";
 }

@@ -1,12 +1,27 @@
-<UserControl
+﻿<UserControl
     x:Class="BiSheng.Latte.Controls.ConnectionStatusBadge"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="clr-namespace:BiSheng.Latte.Models"
     xmlns:conv="clr-namespace:BiSheng.Latte.Converters">
 
     <UserControl.Resources>
-        <conv:ResourceKeyToBrushConverter x:Key="ResourceKeyToBrush" />
         <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis" />
+        <!-- 状态仍由连接模型决定，切换主题时由动态资源刷新图标与文字。 -->
+        <Style x:Key="ConnectionText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.ToolbarText}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ConnectionDisplay.BrushKey}" Value="{x:Static models:ThemeBrushKeys.Success}">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.ToolbarSuccess}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ConnectionDisplay.BrushKey}" Value="{x:Static models:ThemeBrushKeys.Danger}">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.ToolbarDanger}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ConnectionDisplay.BrushKey}" Value="{x:Static models:ThemeBrushKeys.Accent}">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.ToolbarAccent}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <!-- 统一连接入口：冲突时打开冲突窗，否则打开同步设置；底栏隐藏时仍靠此兜底 -->
@@ -36,15 +51,15 @@
         <StackPanel Orientation="Horizontal">
             <TextBlock
                 VerticalAlignment="Center"
-                FontFamily="Segoe MDL2 Assets"
+                FontFamily="{StaticResource IconFont}"
                 FontSize="14"
-                Foreground="{Binding ConnectionDisplay.BrushKey, Converter={StaticResource ResourceKeyToBrush}}"
-                Text="{Binding ConnectionDisplay.IconGlyph}" />
+                Style="{StaticResource ConnectionText}"
+                Text="{Binding ConnectionDisplay.State, Converter={StaticResource IconGlyph}}" />
             <TextBlock
                 Margin="6,0,0,0"
                 VerticalAlignment="Center"
                 FontSize="12"
-                Foreground="{Binding ConnectionDisplay.BrushKey, Converter={StaticResource ResourceKeyToBrush}}"
+                Style="{StaticResource ConnectionText}"
                 Text="{Binding ConnectionDisplay.ShortLabel}"
                 Visibility="{Binding Compact, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource InverseBoolToVis}}" />
         </StackPanel>

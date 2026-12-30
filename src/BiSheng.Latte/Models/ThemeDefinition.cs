@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -24,123 +24,123 @@ public class ThemeDefinition
     /// <summary>是否为内置预设（内置预设不可编辑）</summary>
     public bool IsBuiltIn { get; set; }
 
-    // ===== 全局 UI 颜色（23 tokens，对应 App.xaml 的 Brush.*）=====
+    // ===== 全局 UI 颜色（对应 App.xaml 的 Brush.*）=====
 
     /// <summary>画布背景</summary>
-    public string BgCanvas { get; set; } = "#F8F4EF";
+    public string BgCanvas { get; set; } = "#FFFCF8";
 
     /// <summary>表面色</summary>
-    public string Surface { get; set; } = "#FFFCF8";
+    public string Surface { get; set; } = "#F5EFE6";
 
     /// <summary>表面辅助色</summary>
-    public string SurfaceAlt { get; set; } = "#F2ECE3";
+    public string SurfaceAlt { get; set; } = "#FBF7F0";
 
     /// <summary>主文本</summary>
-    public string Text { get; set; } = "#3C3228";
+    public string Text { get; set; } = "#42362B";
 
     /// <summary>次要文本</summary>
-    public string TextSecondary { get; set; } = "#8A7D70";
+    public string TextSecondary { get; set; } = "#756452";
 
     /// <summary>弱化文本</summary>
-    public string TextMuted { get; set; } = "#B5AA9E";
+    public string TextMuted { get; set; } = "#796958";
 
     /// <summary>边框</summary>
-    public string Border { get; set; } = "#DDD4C8";
+    public string Border { get; set; } = "#E1D5C5";
 
     /// <summary>浅边框</summary>
-    public string BorderLight { get; set; } = "#EAE3D9";
+    public string BorderLight { get; set; } = "#E8DED1";
 
     /// <summary>强调色</summary>
-    public string Accent { get; set; } = "#A67C52";
+    public string Accent { get; set; } = "#85562F";
 
     /// <summary>强调色悬停</summary>
-    public string AccentHover { get; set; } = "#8E6840";
+    public string AccentHover { get; set; } = "#714927";
 
     /// <summary>悬停背景</summary>
-    public string Hover { get; set; } = "#EDE5D8";
+    public string Hover { get; set; } = "#EEE3D5";
 
     /// <summary>选中背景</summary>
-    public string Selected { get; set; } = "#DDD0BC";
+    public string Selected { get; set; } = "#EAD9C4";
 
-    /// <summary>选中边框</summary>
-    public string SelectedBorder { get; set; } = "#C4A67D";
+    /// <summary>兼容旧版主题 JSON 的选中边框，读写时保留原值。</summary>
+    public string SelectedBorder { get; set; } = "#A88363";
 
     /// <summary>工具栏背景</summary>
-    public string ToolbarBg { get; set; } = "#2C2520";
+    public string ToolbarBg { get; set; } = "#332923";
 
     /// <summary>工具栏文字</summary>
-    public string ToolbarText { get; set; } = "#C8B8A4";
+    public string ToolbarText { get; set; } = "#F4E6D5";
 
     /// <summary>工具栏图标</summary>
-    public string ToolbarIcon { get; set; } = "#D4C4B0";
+    public string ToolbarIcon { get; set; } = "#F4E6D5";
 
     /// <summary>工具栏悬停</summary>
-    public string ToolbarHover { get; set; } = "#3D342D";
+    public string ToolbarHover { get; set; } = "#4A3F38";
 
     /// <summary>危险色</summary>
-    public string Danger { get; set; } = "#C0392B";
+    public string Danger { get; set; } = "#B4332A";
 
     /// <summary>成功色</summary>
-    public string Success { get; set; } = "#6B8E5A";
+    public string Success { get; set; } = "#4D7455";
 
     /// <summary>下拉框背景（闭合态与下拉面板）</summary>
     public string ComboBoxBg { get; set; } = "#FFFCF8";
 
     /// <summary>Tab 标签未选中背景</summary>
-    public string TabBg { get; set; } = "#F2ECE3";
+    public string TabBg { get; set; } = "#F5EFE6";
 
     /// <summary>Tab 标签选中背景</summary>
     public string TabSelectedBg { get; set; } = "#FFFCF8";
 
     /// <summary>Tooltip 背景</summary>
-    public string TooltipBg { get; set; } = "#2C2520";
+    public string TooltipBg { get; set; } = "#30241A";
 
     /// <summary>Tooltip 文字</summary>
-    public string TooltipText { get; set; } = "#C8B8A4";
+    public string TooltipText { get; set; } = "#FFFCF8";
 
-    // ===== 编辑器/笔记颜色（13 tokens，对应 MarkdownTheme）=====
+    // ===== 编辑器/笔记颜色（对应 MarkdownTheme）=====
 
     /// <summary>笔记正文颜色</summary>
-    public string NoteText { get; set; } = "#3C3228";
+    public string NoteText { get; set; } = "#42362B";
 
     /// <summary>笔记背景色</summary>
     public string NoteBackground { get; set; } = "#FFFCF8";
 
     /// <summary>标题颜色</summary>
-    public string NoteHeading { get; set; } = "#2C2520";
+    public string NoteHeading { get; set; } = "#30241A";
 
     /// <summary>行内代码背景</summary>
-    public string InlineCodeBg { get; set; } = "#F2ECE3";
+    public string InlineCodeBg { get; set; } = "#F4EBDF";
 
     /// <summary>行内代码前景</summary>
-    public string InlineCodeFg { get; set; } = "#A67C52";
+    public string InlineCodeFg { get; set; } = "#85562F";
 
     /// <summary>代码块背景</summary>
-    public string CodeBlockBg { get; set; } = "#F8F4EF";
+    public string CodeBlockBg { get; set; } = "#FBF7F0";
 
     /// <summary>代码块边框</summary>
-    public string CodeBlockBorder { get; set; } = "#DDD4C8";
+    public string CodeBlockBorder { get; set; } = "#E1D5C5";
 
     /// <summary>引用块边框</summary>
-    public string QuoteBorder { get; set; } = "#C4A67D";
+    public string QuoteBorder { get; set; } = "#85562F";
 
     /// <summary>引用块文字</summary>
-    public string QuoteText { get; set; } = "#8A7D70";
+    public string QuoteText { get; set; } = "#69472C";
 
     /// <summary>引用块背景</summary>
-    public string QuoteBg { get; set; } = "#FAF6F1";
+    public string QuoteBg { get; set; } = "#F6EEE3";
 
     /// <summary>链接颜色</summary>
-    public string NoteLink { get; set; } = "#A67C52";
+    public string NoteLink { get; set; } = "#85562F";
 
     /// <summary>分割线颜色</summary>
-    public string NoteHR { get; set; } = "#DDD4C8";
+    public string NoteHR { get; set; } = "#E1D5C5";
 
     /// <summary>列表符号颜色</summary>
-    public string NoteBullet { get; set; } = "#A67C52";
+    public string NoteBullet { get; set; } = "#85562F";
 
     /// <summary>光标颜色</summary>
-    public string CaretColor { get; set; } = "#3C3228";
+    public string CaretColor { get; set; } = "#42362B";
 
     // ===== 内容字体 =====
 
@@ -158,45 +158,44 @@ public class ThemeDefinition
         Name = "Light",
         Description = "清新白底，标准配色",
         IsBuiltIn = true,
-        BgCanvas = "#F5F5F5",
-        Surface = "#FFFFFF",
-        SurfaceAlt = "#EEEEEE",
-        Text = "#333333",
-        TextSecondary = "#777777",
-        TextMuted = "#AAAAAA",
-        Border = "#DDDDDD",
-        BorderLight = "#E8E8E8",
-        Accent = "#0078D4",
-        AccentHover = "#005A9E",
-        Hover = "#F0F0F0",
-        Selected = "#CCE4F7",
-        SelectedBorder = "#0078D4",
-        ToolbarBg = "#2B2B2B",
-        ToolbarText = "#CCCCCC",
-        ToolbarIcon = "#DDDDDD",
-        ToolbarHover = "#3E3E3E",
-        Danger = "#E74C3C",
-        Success = "#6B8E5A",
+        BgCanvas = "#FFFFFF",
+        Surface = "#F2F5F9",
+        SurfaceAlt = "#F9FAFC",
+        Text = "#27374B",
+        TextSecondary = "#53667D",
+        TextMuted = "#596C82",
+        Border = "#D9E2EE",
+        BorderLight = "#E2E9F2",
+        Accent = "#225FAA",
+        AccentHover = "#1C5090",
+        Hover = "#E7EFF9",
+        Selected = "#DCEAFC",
+        ToolbarBg = "#F5F7FB",
+        ToolbarText = "#35455B",
+        ToolbarIcon = "#35455B",
+        ToolbarHover = "#E3E6EC",
+        Danger = "#B82D3D",
+        Success = "#2A7563",
         ComboBoxBg = "#FFFFFF",
-        TabBg = "#EEEEEE",
+        TabBg = "#F2F5F9",
         TabSelectedBg = "#FFFFFF",
-        TooltipBg = "#2B2B2B",
-        TooltipText = "#CCCCCC",
+        TooltipBg = "#18283E",
+        TooltipText = "#FFFFFF",
         // 编辑器
-        NoteText = "#333333",
+        NoteText = "#27374B",
         NoteBackground = "#FFFFFF",
-        NoteHeading = "#1A1A1A",
-        InlineCodeBg = "#F3F3F3",
-        InlineCodeFg = "#C7254E",
-        CodeBlockBg = "#F8F8F8",
-        CodeBlockBorder = "#DCDCDC",
-        QuoteBorder = "#C8C8C8",
-        QuoteText = "#777777",
-        QuoteBg = "#F9F9F9",
-        NoteLink = "#007ACC",
-        NoteHR = "#C8C8C8",
-        NoteBullet = "#646464",
-        CaretColor = "#333333",
+        NoteHeading = "#18283E",
+        InlineCodeBg = "#F3F6FA",
+        InlineCodeFg = "#225FAA",
+        CodeBlockBg = "#F9FAFC",
+        CodeBlockBorder = "#D9E2EE",
+        QuoteBorder = "#225FAA",
+        QuoteText = "#2B5183",
+        QuoteBg = "#EFF5FD",
+        NoteLink = "#225FAA",
+        NoteHR = "#D9E2EE",
+        NoteBullet = "#225FAA",
+        CaretColor = "#27374B",
         ContentFontFamily = FontCatalog.DefaultStack,
     };
 
@@ -206,93 +205,53 @@ public class ThemeDefinition
         Name = "Dark",
         Description = "护眼暗色，减少眩光",
         IsBuiltIn = true,
-        BgCanvas = "#1A1A1E",
-        Surface = "#222228",
-        SurfaceAlt = "#18181C",
-        Text = "#E8E6E3",
-        TextSecondary = "#A0A0A0",
-        TextMuted = "#666666",
-        Border = "#3A3A40",
-        BorderLight = "#2D2D33",
-        Accent = "#A67C52",
-        AccentHover = "#C09060",
-        Hover = "#2A2A30",
-        Selected = "#333340",
-        SelectedBorder = "#4A4A5A",
-        ToolbarBg = "#0E0E12",
-        ToolbarText = "#B0B0B0",
-        ToolbarIcon = "#C0C0C0",
-        ToolbarHover = "#1E1E24",
-        Danger = "#E74C3C",
-        Success = "#6B8E5A",
-        ComboBoxBg = "#222228",
-        TabBg = "#18181C",
-        TabSelectedBg = "#222228",
-        TooltipBg = "#0E0E12",
-        TooltipText = "#B0B0B0",
+        BgCanvas = "#212327",
+        Surface = "#191B1E",
+        SurfaceAlt = "#1E2024",
+        Text = "#DBDDE1",
+        TextSecondary = "#ACB2BD",
+        TextMuted = "#999FAC",
+        Border = "#393D44",
+        BorderLight = "#33363C",
+        Accent = "#E3B880",
+        AccentHover = "#E7C293",
+        Hover = "#30343B",
+        Selected = "#42372C",
+        ToolbarBg = "#141518",
+        ToolbarText = "#E2E3E5",
+        ToolbarIcon = "#E2E3E5",
+        ToolbarHover = "#2C2D30",
+        Danger = "#F1948D",
+        Success = "#8EC2AD",
+        ComboBoxBg = "#212327",
+        TabBg = "#191B1E",
+        TabSelectedBg = "#212327",
+        TooltipBg = "#393D44",
+        TooltipText = "#F5F1E9",
         // 编辑器
-        NoteText = "#DCDCDC",
-        NoteBackground = "#1E1E1E",
-        NoteHeading = "#F0F0F0",
-        InlineCodeBg = "#323232",
-        InlineCodeFg = "#E66482",
-        CodeBlockBg = "#282828",
-        CodeBlockBorder = "#3C3C3C",
-        QuoteBorder = "#505050",
-        QuoteText = "#AAAAAA",
-        QuoteBg = "#232323",
-        NoteLink = "#569CD6",
-        NoteHR = "#505050",
-        NoteBullet = "#969696",
-        CaretColor = "#DCDCDC",
+        NoteText = "#DBDDE1",
+        NoteBackground = "#212327",
+        NoteHeading = "#F5F1E9",
+        InlineCodeBg = "#2B2E34",
+        InlineCodeFg = "#E3B880",
+        CodeBlockBg = "#1E2024",
+        CodeBlockBorder = "#393D44",
+        QuoteBorder = "#E3B880",
+        QuoteText = "#E7C697",
+        QuoteBg = "#302D2B",
+        NoteLink = "#E3B880",
+        NoteHR = "#393D44",
+        NoteBullet = "#E3B880",
+        CaretColor = "#DBDDE1",
         ContentFontFamily = FontCatalog.DefaultStack,
     };
 
-    /// <summary>Latte 默认预设：暖咖啡色调</summary>
+    /// <summary>Latte 暖咖啡预设，沿用属性默认值以便与新建主题保持一致</summary>
     public static ThemeDefinition LattePreset() => new()
     {
         Name = "Latte",
         Description = "暖咖啡色调，温暖优雅",
         IsBuiltIn = true,
-        BgCanvas = "#F8F4EF",
-        Surface = "#FFFCF8",
-        SurfaceAlt = "#F2ECE3",
-        Text = "#3C3228",
-        TextSecondary = "#8A7D70",
-        TextMuted = "#B5AA9E",
-        Border = "#DDD4C8",
-        BorderLight = "#EAE3D9",
-        Accent = "#A67C52",
-        AccentHover = "#8E6840",
-        Hover = "#EDE5D8",
-        Selected = "#DDD0BC",
-        SelectedBorder = "#C4A67D",
-        ToolbarBg = "#2C2520",
-        ToolbarText = "#C8B8A4",
-        ToolbarIcon = "#D4C4B0",
-        ToolbarHover = "#3D342D",
-        Danger = "#C0392B",
-        Success = "#6B8E5A",
-        ComboBoxBg = "#FFFCF8",
-        TabBg = "#F2ECE3",
-        TabSelectedBg = "#FFFCF8",
-        TooltipBg = "#2C2520",
-        TooltipText = "#C8B8A4",
-        NoteText = "#3C3228",
-        NoteBackground = "#FFFCF8",
-        NoteHeading = "#2C2520",
-        InlineCodeBg = "#F2ECE3",
-        InlineCodeFg = "#A67C52",
-        CodeBlockBg = "#F8F4EF",
-        CodeBlockBorder = "#DDD4C8",
-        QuoteBorder = "#C4A67D",
-        QuoteText = "#8A7D70",
-        QuoteBg = "#FAF6F1",
-        NoteLink = "#A67C52",
-        NoteHR = "#DDD4C8",
-        NoteBullet = "#A67C52",
-        CaretColor = "#3C3228",
-        ContentFontFamily = FontCatalog.DefaultStack,
     };
 
     /// <summary>翰墨书香预设：暖墨纸底、朱砂强调</summary>
@@ -301,44 +260,43 @@ public class ThemeDefinition
         Name = "翰墨书香",
         Description = "暖墨纸底、朱砂强调，典籍阅读感",
         IsBuiltIn = true,
-        BgCanvas = "#FBF7F0",
-        Surface = "#FFFEFA",
-        SurfaceAlt = "#F5EFE6",
-        Text = "#2C1810",
-        TextSecondary = "#8C6E5A",
-        TextMuted = "#A69485",
-        Border = "#D4C5B2",
-        BorderLight = "#E8DFD0",
-        Accent = "#C43A31",
-        AccentHover = "#A53028",
-        Hover = "#EDE5D8",
-        Selected = "#E8DFD0",
-        SelectedBorder = "#C43A31",
-        ToolbarBg = "#F0EAE0",
-        ToolbarText = "#2C1810",
-        ToolbarIcon = "#8C6E5A",
-        ToolbarHover = "#E5DDD3",
-        Danger = "#B8322A",
-        Success = "#5C7A4E",
-        ComboBoxBg = "#FFFEFA",
-        TabBg = "#F5EFE6",
-        TabSelectedBg = "#FFFEFA",
-        TooltipBg = "#2C1810",
-        TooltipText = "#FFFEFA",
-        NoteText = "#2C1810",
-        NoteBackground = "#FFFEFA",
-        NoteHeading = "#2C1810",
-        InlineCodeBg = "#F5EFE6",
-        InlineCodeFg = "#C43A31",
-        CodeBlockBg = "#F5EFE6",
-        CodeBlockBorder = "#D4C5B2",
-        QuoteBorder = "#D4C5B2",
-        QuoteText = "#8C6E5A",
-        QuoteBg = "#F5EFE6",
-        NoteLink = "#C43A31",
-        NoteHR = "#D4C5B2",
-        NoteBullet = "#C43A31",
-        CaretColor = "#C43A31",
+        BgCanvas = "#FFFDF6",
+        Surface = "#F3EEE1",
+        SurfaceAlt = "#FAF7ED",
+        Text = "#342B22",
+        TextSecondary = "#706454",
+        TextMuted = "#786955",
+        Border = "#DED3BF",
+        BorderLight = "#E6DDCC",
+        Accent = "#A5332B",
+        AccentHover = "#8C2B24",
+        Hover = "#F3E9DE",
+        Selected = "#F3DDD4",
+        ToolbarBg = "#F0E9DC",
+        ToolbarText = "#3E3730",
+        ToolbarIcon = "#3E3730",
+        ToolbarHover = "#DFD8CC",
+        Danger = "#B02027",
+        Success = "#4B7160",
+        ComboBoxBg = "#FFFDF6",
+        TabBg = "#F3EEE1",
+        TabSelectedBg = "#FFFDF6",
+        TooltipBg = "#241F1A",
+        TooltipText = "#FFFDF6",
+        NoteText = "#342B22",
+        NoteBackground = "#FFFDF6",
+        NoteHeading = "#241F1A",
+        InlineCodeBg = "#F5EFE3",
+        InlineCodeFg = "#A5332B",
+        CodeBlockBg = "#FAF7ED",
+        CodeBlockBorder = "#DED3BF",
+        QuoteBorder = "#A5332B",
+        QuoteText = "#87362C",
+        QuoteBg = "#F9EEE4",
+        NoteLink = "#A5332B",
+        NoteHR = "#DED3BF",
+        NoteBullet = "#A5332B",
+        CaretColor = "#342B22",
         ContentFontFamily = FontCatalog.DefaultStack,
     };
 
@@ -371,7 +329,7 @@ public class ThemeDefinition
     /// </summary>
     public void ApplyToResources(ResourceDictionary res)
     {
-        // 自动推导辅助色（UI 中不再暴露给用户）
+        // 仅更新设置页未开放的辅助色，保留用户选择的工具栏图标色。
         DeriveAuxiliaryColors();
 
         SetBrush(res, ThemeBrushKeys.BgCanvas, BgCanvas);
@@ -386,7 +344,6 @@ public class ThemeDefinition
         SetBrush(res, ThemeBrushKeys.AccentHover, AccentHover);
         SetBrush(res, ThemeBrushKeys.Hover, Hover);
         SetBrush(res, ThemeBrushKeys.Selected, Selected);
-        SetBrush(res, ThemeBrushKeys.SelectedBorder, SelectedBorder);
         SetBrush(res, ThemeBrushKeys.ToolbarBg, ToolbarBg);
         SetBrush(res, ThemeBrushKeys.ToolbarText, ToolbarText);
         SetBrush(res, ThemeBrushKeys.ToolbarIcon, ToolbarIcon);
@@ -398,6 +355,19 @@ public class ThemeDefinition
         SetBrush(res, ThemeBrushKeys.TabSelectedBg, TabSelectedBg);
         SetBrush(res, ThemeBrushKeys.TooltipBg, TooltipBg);
         SetBrush(res, ThemeBrushKeys.TooltipText, TooltipText);
+
+        // 旧版自定义主题的大纲沿用面板底色，避免升级后改变用户的配色。
+        SetBrush(res, ThemeBrushKeys.OutlineBg, IsBuiltIn ? SurfaceAlt : Surface);
+        SetBrush(res, ThemeBrushKeys.OnAccent, ForegroundFor(Accent));
+        SetBrush(res, ThemeBrushKeys.OnAccentHover, ForegroundFor(AccentHover));
+        SetBrush(res, ThemeBrushKeys.OnDanger, ForegroundFor(Danger));
+        SetBrush(res, ThemeBrushKeys.OnSuccess, ForegroundFor(Success));
+        SetBrush(res, ThemeBrushKeys.OnTextSecondary, ForegroundFor(TextSecondary));
+
+        // 工具栏与状态栏可能一深一浅，连接入口单独适配工具栏底色。
+        SetBrush(res, ThemeBrushKeys.ToolbarSuccess, ToolbarStatusColor(Success));
+        SetBrush(res, ThemeBrushKeys.ToolbarDanger, ToolbarStatusColor(Danger));
+        SetBrush(res, ThemeBrushKeys.ToolbarAccent, ToolbarStatusColor(Accent));
     }
 
     /// <summary>
@@ -405,27 +375,51 @@ public class ThemeDefinition
     /// </summary>
     private void DeriveAuxiliaryColors()
     {
-        // BorderLight = Border 向 BgCanvas 淡出
-        BorderLight = BlendHex(Border, BgCanvas, 0.55);
+        BorderLight = BlendHex(Border, BgCanvas, 0.75);
 
-        // AccentHover = Accent 加深 15%
-        AccentHover = DarkenHex(Accent, 0.15);
-
-        // SelectedBorder = Accent 提亮 10%
-        SelectedBorder = LightenHex(Accent, 0.1);
-
-        var toolbarLight = GetLuminance(ToolbarBg) > 0.72;
-
-        // 浅色工具栏悬停略加深，深色工具栏悬停略提亮
-        ToolbarHover = toolbarLight
-            ? DarkenHex(ToolbarBg, 0.08)
-            : LightenHex(ToolbarBg, 0.12);
-
-        // 浅色工具栏图标用次要色；深色工具栏图标略亮于文字
-        ToolbarIcon = toolbarLight
-            ? TextSecondary
-            : LightenHex(ToolbarText, 0.08);
+        // 沿着前景与底色的对比方向加深或提亮，避免暗色主题的强调色变灰。
+        AccentHover = GetLuminance(Accent) > GetLuminance(BgCanvas)
+            ? LightenHex(Accent, 0.15)
+            : DarkenHex(Accent, 0.15);
+        var hoverWeight = GetLuminance(ToolbarBg) > GetLuminance(ToolbarIcon) ? 0.09 : 0.12;
+        ToolbarHover = BlendHex(ToolbarIcon, ToolbarBg, hoverWeight);
     }
+
+    /// <summary>按实色背景选择对比度至少为 4.5:1 的按钮文字，浅底优先用暖黑。</summary>
+    private static string ForegroundFor(string background)
+    {
+        const string warmBlack = "#211D19";
+        var luminance = GetLuminance(background);
+        if (Contrast(luminance, GetLuminance(warmBlack)) >= 4.5)
+        {
+            return warmBlack;
+        }
+
+        return Contrast(luminance, 1) >= 4.5 ? "#FFFFFF" : "#000000";
+    }
+
+    /// <summary>保留状态色的色相，仅在常态或悬停对比不足时向高对比前景色靠拢。</summary>
+    private string ToolbarStatusColor(string status)
+    {
+        double background = GetLuminance(ToolbarBg);
+        double hover = GetLuminance(ToolbarHover);
+        string target = ForegroundFor(ToolbarHover);
+        for (int step = 0; step < 10; step++)
+        {
+            string candidate = step == 0 ? status : BlendHex(target, status, step / 10.0);
+            double luminance = GetLuminance(candidate);
+            if (Contrast(luminance, background) >= 4.5 && Contrast(luminance, hover) >= 4.5)
+            {
+                return candidate;
+            }
+        }
+
+        return target;
+    }
+
+    /// <summary>计算两个线性相对亮度之间的对比度。</summary>
+    private static double Contrast(double a, double b) =>
+        (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
 
     // ===== JSON 持久化 =====
 
@@ -434,8 +428,7 @@ public class ThemeDefinition
     /// </summary>
     public void SaveToFile(string directory)
     {
-        if (!Directory.Exists(directory))
-            Directory.CreateDirectory(directory);
+        Directory.CreateDirectory(directory);
 
         var path = Path.Combine(directory, $"{SanitizeFileName(Name)}.json");
         var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
@@ -527,8 +520,9 @@ public class ThemeDefinition
     /// <summary>计算相对亮度（0~1）</summary>
     private static double GetLuminance(string hex)
     {
-        var (r, g, b) = ParseHex(hex);
-        return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+        // WPF 的 ScRGB 分量已是线性值，不能直接对 sRGB 字节加权。
+        var color = (Color)ColorConverter.ConvertFromString(hex);
+        return 0.2126 * color.ScR + 0.7152 * color.ScG + 0.0722 * color.ScB;
     }
 
     private static string SanitizeFileName(string name)

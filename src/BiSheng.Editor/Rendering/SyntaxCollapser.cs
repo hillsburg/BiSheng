@@ -1,8 +1,7 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
+using BiSheng.Editor.Controls.MarkdownEditor.Themes;
 using BiSheng.Editor.Model;
 using BiSheng.Editor.Parsing;
 using ICSharpCode.AvalonEdit.Document;
@@ -11,7 +10,7 @@ using ICSharpCode.AvalonEdit.Rendering;
 namespace BiSheng.Editor.Rendering
 {
     /// <summary>
-    /// 预览行折叠标题前缀、结束围栏和分割线，开始围栏显示复制按钮，引用前缀替换为竖线。
+    /// 预览行折叠标题前缀、结束围栏和分割线，开始围栏显示语言和复制按钮，引用前缀替换为竖线。
     /// 列表的占位和标记分别由行转换器与背景渲染器处理，所有替换均不改写文档。
     /// </summary>
     public class SyntaxCollapser : VisualLineElementGenerator
@@ -26,7 +25,7 @@ namespace BiSheng.Editor.Rendering
         /// <summary>编辑行直接显示源字符，其余行才用占位元素替换前缀。</summary>
         internal int CurrentLine { get; set; } = -1;
 
-        internal Brush QuoteBorderColor { get; set; } = Brushes.Gray;
+        internal MarkdownTheme Theme { get; set; } = MarkdownTheme.Light;
 
         /// <summary>由宿主线程写入剪贴板，测试时可替换为内存接收器。</summary>
         internal Action<string> CopyText { get; set; } = System.Windows.Clipboard.SetText;
@@ -54,7 +53,9 @@ namespace BiSheng.Editor.Rendering
             var state = _documentModel.GetLineState(line.LineNumber - 1);
             if (state.Type == LineType.CodeBlock && state.BlockStartLine < 0)
             {
-                return new InlineObjectElement(line.Length, CreateCopyButton(CurrentContext.Document, line));
+                var header = new CodeBlockHeader(CurrentContext.TextView, state, Theme);
+                BindCopyButton(header.CopyButton, CurrentContext.Document, line);
+                return new InlineObjectElement(line.Length, header);
             }
 
             if (state.Type == LineType.BlockQuote)
@@ -75,17 +76,8 @@ namespace BiSheng.Editor.Rendering
         }
 
         /// <summary>复制按钮绑定文档行而非固定偏移，正文改动后点击始终复制最新的围栏内部原文。</summary>
-        private Button CreateCopyButton(TextDocument document, DocumentLine opening)
+        private void BindCopyButton(Button button, TextDocument document, DocumentLine opening)
         {
-            var button = new Button
-            {
-                Content = "复制代码",
-                ToolTip = "复制代码块内容，不含围栏",
-                Cursor = Cursors.Hand,
-                Padding = new Thickness(8, 2, 8, 2),
-                FontSize = Math.Max(11, TextBlock.GetFontSize(CurrentContext.TextView) * 0.8),
-                Focusable = false
-            };
             button.MouseLeave += (_, _) => button.Content = "复制代码";
             button.Click += (_, args) =>
             {
@@ -122,7 +114,6 @@ namespace BiSheng.Editor.Rendering
                     button.Content = "复制失败，重试";
                 }
             };
-            return button;
         }
 
         /// <summary>引用线参与首行排版，跟随字体和滚动。极深嵌套最多显示八层，避免挤走正文。</summary>
@@ -143,7 +134,7 @@ namespace BiSheng.Editor.Rendering
                 {
                     Width = step,
                     BorderThickness = new Thickness(2, 0, 0, 0),
-                    BorderBrush = QuoteBorderColor
+                    BorderBrush = Theme.QuoteBorderColor
                 });
             }
 

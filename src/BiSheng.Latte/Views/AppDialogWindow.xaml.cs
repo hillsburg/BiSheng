@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -35,38 +35,38 @@ public partial class AppDialogWindow : Window
     /// <summary>根据图标类型设置强调色与徽章</summary>
     private void ApplyVisualKind(MessageBoxImage icon)
     {
-        var (accent, badgeBg, glyph, glyphFg) = icon switch
+        var (accent, badgeBg, iconKey, glyphFg) = icon switch
         {
             MessageBoxImage.Error => (
                 (Brush)FindResource("Brush.Danger"),
                 (Brush)FindResource("Brush.SurfaceAlt"),
-                "!",
+                "Icon.DialogError",
                 (Brush)FindResource("Brush.Danger")),
             MessageBoxImage.Warning => (
                 (Brush)FindResource("Brush.AccentHover"),
                 (Brush)FindResource("Brush.Selected"),
-                "!",
+                "Icon.DialogWarning",
                 (Brush)FindResource("Brush.AccentHover")),
             MessageBoxImage.Question => (
                 (Brush)FindResource("Brush.Accent"),
                 (Brush)FindResource("Brush.Selected"),
-                "?",
+                "Icon.DialogQuestion",
                 (Brush)FindResource("Brush.Accent")),
             MessageBoxImage.Information => (
                 (Brush)FindResource("Brush.Accent"),
                 (Brush)FindResource("Brush.Selected"),
-                "i",
+                "Icon.DialogInformation",
                 (Brush)FindResource("Brush.Accent")),
             _ => (
                 (Brush)FindResource("Brush.Accent"),
                 (Brush)FindResource("Brush.Selected"),
-                "·",
+                "Icon.DialogDefault",
                 (Brush)FindResource("Brush.TextSecondary")),
         };
 
         AccentBar.Background = accent;
         IconBadge.Background = badgeBg;
-        IconText.Text = glyph;
+        IconText.SetResourceReference(TextBlock.TextProperty, iconKey);
         IconText.Foreground = glyphFg;
     }
 

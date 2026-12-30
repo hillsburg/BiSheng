@@ -1,4 +1,4 @@
-using BiSheng.Latte.Data.Entities;
+﻿using BiSheng.Latte.Data.Entities;
 using BiSheng.Latte.Models;
 using BiSheng.Latte.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -91,7 +91,7 @@ public partial class MainViewModel
     private string? _lastSyncActivityMessage;
 
     [ObservableProperty]
-    private string _maximizeButtonGlyph = "\uE922";
+    private string _maximizeButtonIcon = "WindowMaximize";
 
     [ObservableProperty]
     private string _maximizeButtonTooltip = "最大化";
@@ -231,12 +231,12 @@ public partial class MainViewModel
     {
         if (state == WindowState.Maximized)
         {
-            MaximizeButtonGlyph = "\uE923";
+            MaximizeButtonIcon = "WindowRestore";
             MaximizeButtonTooltip = "向下还原";
         }
         else
         {
-            MaximizeButtonGlyph = "\uE922";
+            MaximizeButtonIcon = "WindowMaximize";
             MaximizeButtonTooltip = "最大化";
         }
     }

@@ -1,5 +1,6 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -191,6 +192,92 @@ public sealed class MarkdownRenderingTests
 
             return new[] { drawing };
         }
+    }
+
+    /// <summary>标题栏跟随视口与主题，语言别名和附加参数的处理与高亮器一致。</summary>
+    [StaFact]
+    public void Code_HeaderTracksLanguageThemeAndViewport()
+    {
+        var control = CreateControl("~~~cs title\nint x;\n~~~\n~~~\n~~~");
+        var editor = control.TextEditor;
+        var view = editor.TextArea.TextView;
+        foreach (var (theme, width) in new[] { (MarkdownTheme.Latte, 480), (MarkdownTheme.Dark, 180) })
+        {
+            control.Theme = theme;
+            var size = new Size(width, 300);
+            view.Measure(size);
+            view.Arrange(new Rect(size));
+            view.UpdateLayout();
+            editor.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+
+            var header = GetHeader(1);
+            Assert.Equal("C#", header.LanguageLabel.Text);
+            Assert.Equal("纯文本", GetHeader(4).LanguageLabel.Text);
+            Assert.Equal(width, header.Width);
+            Assert.Same(theme.TextColor, header.CopyButton.Foreground);
+            Assert.Same(theme.CodeBlockBorder, header.Separator.Background);
+        }
+
+        CodeBlockHeader GetHeader(int number)
+        {
+            var element = Assert.Single(GetLine(editor, number).Elements.OfType<InlineObjectElement>());
+            return Assert.IsType<CodeBlockHeader>(element.Element);
+        }
+    }
+
+    /// <summary>留白属于整段排版，空行插入点、折行和制表位都应以相同的正文左缘为起点。</summary>
+    [StaFact]
+    public void Code_PaddingAlignsWrappedLinesTabsAndEmptyCaret()
+    {
+        var editor = CreateControl("~~~\n\tvalue\n\n" + new string('x', 100) + "\n~~~\n正文").TextEditor;
+        var view = editor.TextArea.TextView;
+        var size = new Size(220, 420);
+        view.Measure(size);
+        view.Arrange(new Rect(size));
+        var code = GetLine(editor, 2);
+        double left = code.GetVisualPosition(0, VisualYPosition.LineTop).X;
+        Assert.True(left > 0);
+        Assert.Equal(left + editor.Options.IndentationSize * view.WideSpaceWidth,
+            code.GetVisualPosition(1, VisualYPosition.LineTop).X, 2);
+        Assert.Equal(left, GetLine(editor, 3).GetVisualPosition(0, VisualYPosition.LineTop).X);
+        var wrapped = GetLine(editor, 4);
+        Assert.True(wrapped.TextLines.Count > 1);
+        Assert.All(wrapped.TextLines, line =>
+        {
+            Assert.Equal(left, line.Start);
+            Assert.True(line.Width + left * 2 <= size.Width);
+        });
+        Assert.Equal(0, GetLine(editor, 6).GetVisualPosition(0, VisualYPosition.LineTop).X);
+    }
+
+    /// <summary>长代码块的中间部分跨过整个视口，行间距内也不能出现接缝或额外的圆角。</summary>
+    [StaFact]
+    public void Code_ScrolledBlockDrawsOneContinuousBackground()
+    {
+        var control = CreateControl("~~~\n" + string.Concat(Enumerable.Repeat("line\n", 80)) + "~~~");
+        var view = control.TextEditor.TextArea.TextView;
+        view.LineSpacing = 1.6;
+        var scroll = (IScrollInfo)view;
+        scroll.CanVerticallyScroll = true;
+        var size = new Size(360, 180);
+        view.Measure(size);
+        view.Arrange(new Rect(size));
+        scroll.SetVerticalOffset(300);
+        view.Measure(size);
+        view.Arrange(new Rect(size));
+        Assert.True(view.VisualLines[0].FirstDocumentLine.LineNumber > 1);
+        var renderer = Assert.Single(view.BackgroundRenderers.OfType<LineBackgroundRenderer>());
+        var drawing = new DrawingGroup();
+        using (var context = drawing.Open())
+        {
+            renderer.Draw(view, context);
+        }
+
+        var background = Assert.IsType<GeometryDrawing>(Assert.Single(drawing.Children));
+        var rectangle = Assert.IsType<RectangleGeometry>(background.Geometry);
+        Assert.True(rectangle.RadiusY > 0);
+        Assert.True(rectangle.Rect.Top + rectangle.RadiusY <= 0);
+        Assert.True(rectangle.Rect.Bottom - rectangle.RadiusY >= size.Height);
     }
 
     /// <summary>直接跳转到多行注释内部时应继承上文，跨围栏则重置；编辑起始行后自动刷新。</summary>

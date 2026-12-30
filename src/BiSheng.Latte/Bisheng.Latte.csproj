@@ -40,7 +40,7 @@
     <ProjectReference Include="..\BiSheng.Editor\BiSheng.Editor.csproj" />
   </ItemGroup>
 
-    <ItemGroup>
+  <ItemGroup>
     <Resource Include="Resources\Fonts\iconfont.ttf" />
     <Resource Include="Resources\img\latte.icon.png" />
     <Resource Include="Resources\img\latte.icon.ico" />

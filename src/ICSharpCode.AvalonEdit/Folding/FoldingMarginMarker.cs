@@ -65,36 +65,67 @@ namespace ICSharpCode.AvalonEdit.Folding
 			return new Size(size, size);
 		}
 
-		protected override void OnRender(DrawingContext drawingContext)
-		{
-			FoldingMargin margin = VisualParent as FoldingMargin;
-			if (margin == null) {
-				return;
-			}
-			Pen activePen = new Pen(margin.SelectedFoldingMarkerBrush, 1);
-			Pen inactivePen = new Pen(margin.FoldingMarkerBrush, 1);
-			activePen.StartLineCap = inactivePen.StartLineCap = PenLineCap.Square;
-			activePen.EndLineCap = inactivePen.EndLineCap = PenLineCap.Square;
-			Size pixelSize = PixelSnapHelpers.GetPixelSize(this);
-			Rect rect = new Rect(pixelSize.Width / 2,
-								 pixelSize.Height / 2,
-								 this.RenderSize.Width - pixelSize.Width,
-								 this.RenderSize.Height - pixelSize.Height);
-			drawingContext.DrawRectangle(
-				IsMouseDirectlyOver ? margin.SelectedFoldingMarkerBackgroundBrush : margin.FoldingMarkerBackgroundBrush,
-				IsMouseDirectlyOver ? activePen : inactivePen, rect);
-			double middleX = rect.Left + rect.Width / 2;
-			double middleY = rect.Top + rect.Height / 2;
-			double space = PixelSnapHelpers.Round(rect.Width / 8, pixelSize.Width) + pixelSize.Width;
-			drawingContext.DrawLine(activePen,
-									new Point(rect.Left + space, middleY),
-									new Point(rect.Right - space, middleY));
-			if (!isExpanded) {
-				drawingContext.DrawLine(activePen,
-										new Point(middleX, rect.Top + space),
-										new Point(middleX, rect.Bottom - space));
-			}
-		}
+        protected override void OnRender(DrawingContext drawingContext)
+        {
+            FoldingMargin margin = VisualParent as FoldingMargin;
+            if (margin == null || TryDrawIcon(drawingContext, margin))
+            {
+                return;
+            }
+
+            Pen activePen = new Pen(margin.SelectedFoldingMarkerBrush, 1);
+            Pen inactivePen = new Pen(margin.FoldingMarkerBrush, 1);
+            activePen.StartLineCap = inactivePen.StartLineCap = PenLineCap.Square;
+            activePen.EndLineCap = inactivePen.EndLineCap = PenLineCap.Square;
+            Size pixelSize = PixelSnapHelpers.GetPixelSize(this);
+            Rect rect = new Rect(pixelSize.Width / 2,
+                                 pixelSize.Height / 2,
+                                 this.RenderSize.Width - pixelSize.Width,
+                                 this.RenderSize.Height - pixelSize.Height);
+            drawingContext.DrawRectangle(
+                IsMouseDirectlyOver ? margin.SelectedFoldingMarkerBackgroundBrush : margin.FoldingMarkerBackgroundBrush,
+                IsMouseDirectlyOver ? activePen : inactivePen, rect);
+            double middleX = rect.Left + rect.Width / 2;
+            double middleY = rect.Top + rect.Height / 2;
+            double space = PixelSnapHelpers.Round(rect.Width / 8, pixelSize.Width) + pixelSize.Width;
+            drawingContext.DrawLine(activePen,
+                                    new Point(rect.Left + space, middleY),
+                                    new Point(rect.Right - space, middleY));
+            if (!isExpanded)
+            {
+                drawingContext.DrawLine(activePen,
+                                        new Point(middleX, rect.Top + space),
+                                        new Point(middleX, rect.Bottom - space));
+            }
+        }
+
+        /// <summary>宿主提供折叠图标时沿用边栏的主题色与点击区域，否则继续绘制原生加减号。</summary>
+        private bool TryDrawIcon(DrawingContext context, FoldingMargin margin)
+        {
+            string key = isExpanded ? "FoldingMargin.ExpandedIcon" : "FoldingMargin.CollapsedIcon";
+            if (!(margin.TryFindResource(key) is Geometry outline))
+            {
+                return false;
+            }
+
+            Rect bounds = outline.Bounds;
+            if (bounds.IsEmpty || bounds.Width == 0 || bounds.Height == 0)
+            {
+                return false;
+            }
+
+            // 背景遮住折叠线，按轮廓的实际边界缩放，抵消字体留白。
+            var foreground = IsMouseDirectlyOver ? margin.SelectedFoldingMarkerBrush : margin.FoldingMarkerBrush;
+            var background = IsMouseDirectlyOver ? margin.SelectedFoldingMarkerBackgroundBrush : margin.FoldingMarkerBackgroundBrush;
+            context.DrawRectangle(background, null, new Rect(RenderSize));
+            double scaleX = RenderSize.Width / bounds.Width;
+            double scaleY = RenderSize.Height / bounds.Height;
+            var transform = new Matrix(scaleX, 0, 0, scaleY, -bounds.Left * scaleX, -bounds.Top * scaleY);
+            context.PushTransform(new MatrixTransform(transform));
+            context.DrawGeometry(foreground, null, outline);
+            context.Pop();
+            return true;
+        }
 
 		protected override void OnIsMouseDirectlyOverChanged(DependencyPropertyChangedEventArgs e)
 		{
